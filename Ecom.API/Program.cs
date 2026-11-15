@@ -27,6 +27,7 @@ using Ecom.Infrastructure.WhatsApp;
 using Ecom.API.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Ecom.Application.Telegram;
+using Npgsql;
 var builder = WebApplication.CreateBuilder(args);
 
 
@@ -96,6 +97,17 @@ builder.Services.AddDbContext<EcomDbContext>((serviceProvider, options) =>
     {
         throw new InvalidOperationException(
             "Database connection is not configured. Set the ConnectionStrings__DefaultConnection environment variable.");
+    }
+
+    if (builder.Environment.IsProduction())
+    {
+        var expectedDatabase = builder.Configuration["ProductionDatabase:ExpectedName"] ?? "ecom_prod";
+        var configuredDatabase = new NpgsqlConnectionStringBuilder(connectionString).Database;
+        if (!string.Equals(configuredDatabase, expectedDatabase, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Production database safety check failed. Expected database '{expectedDatabase}'.");
+        }
     }
 
     options.UseNpgsql(connectionString, sqlOptions =>

@@ -370,13 +370,22 @@ namespace Ecom.Application.Services
 
         public async Task<OrderDto> UpdateOrderStatusAsync(OrderUpdateStatusDto orderUpdateDto)
         {
+            var order = await _unitOfWork.Orders.GetByIdAsync(orderUpdateDto.Id);
+            if (order == null)
+                throw new ArgumentException($"Order with ID {orderUpdateDto.Id} not found.");
+
+            // Repeating an already completed transition is a safe no-op. In particular,
+            // clients retrying Cancelled must not be told to run cancellation side effects again.
+            if (order.Status == orderUpdateDto.Status)
+            {
+                var currentOrder = await _unitOfWork.Orders.GetOrderWithItemsAsync(orderUpdateDto.Id);
+                return _mapper.Map<OrderDto>(currentOrder);
+            }
+
             if (orderUpdateDto.Status == OrderStatus.Refunded)
                 throw new InvalidOperationException("Refunded status requires verified refund confirmation.");
             if (orderUpdateDto.Status is OrderStatus.Cancelled or OrderStatus.Expired or OrderStatus.RequiresReconciliation)
                 throw new InvalidOperationException("Use the centralized cancellation, expiry, or reconciliation workflow for this transition.");
-            var order = await _unitOfWork.Orders.GetByIdAsync(orderUpdateDto.Id);
-            if (order == null)
-                throw new ArgumentException($"Order with ID {orderUpdateDto.Id} not found.");
 
             if (orderUpdateDto.Status is OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered)
             {

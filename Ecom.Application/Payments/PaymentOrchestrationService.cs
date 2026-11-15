@@ -25,6 +25,8 @@ public sealed class PaymentOrchestrationService(
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan StatusVerificationInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PublicVerificationInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan BackgroundVerificationInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan LatePaymentVerificationInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan VerificationTimeout = TimeSpan.FromSeconds(45);
     private sealed record PaymentPayload(int PaymentAttemptId);
     private sealed record OrderPayload(int OrderId);
@@ -445,7 +447,7 @@ public sealed class PaymentOrchestrationService(
         if (string.IsNullOrWhiteSpace(gatewayInvoiceId))
             return new(PaymentVerificationOutcome.Rejected, "INVALID_INVOICE_ID");
 
-        var attempt = await db.PaymentAttempts.AsNoTracking()
+        var attempt = await db.PaymentAttempts.AsNoTracking().Include(a => a.Order)
             .SingleOrDefaultAsync(a => a.GatewayInvoiceId == gatewayInvoiceId, cancellationToken);
         if (attempt == null)
             return new(PaymentVerificationOutcome.NotFound, "UNKNOWN_INVOICE_ID");
@@ -472,7 +474,8 @@ public sealed class PaymentOrchestrationService(
         try
         {
             db.ChangeTracker.Clear();
-            attempt = await db.PaymentAttempts.AsNoTracking().SingleAsync(a => a.Id == attempt.Id, cancellationToken);
+            attempt = await db.PaymentAttempts.AsNoTracking().Include(a => a.Order)
+                .SingleAsync(a => a.Id == attempt.Id, cancellationToken);
             using var verificationDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             verificationDeadline.CancelAfter(VerificationTimeout);
             SadadInvoiceVerificationResult result;
@@ -491,13 +494,26 @@ public sealed class PaymentOrchestrationService(
 
             if (result.Outcome == SadadInvoiceVerificationOutcome.NotPaid)
             {
-                await db.PaymentAttempts.Where(a => a.Id == attempt.Id && a.LeaseOwner == worker &&
-                        (a.Status == PaymentAttemptStatus.AwaitingPayment || a.Status == PaymentAttemptStatus.RequiresReconciliation))
-                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, PaymentAttemptStatus.AwaitingPayment)
+                var notPaidAttempt = db.PaymentAttempts.Where(a => a.Id == attempt.Id && a.LeaseOwner == worker &&
+                    (a.Status == PaymentAttemptStatus.AwaitingPayment || a.Status == PaymentAttemptStatus.RequiresReconciliation));
+                if (attempt.Status == PaymentAttemptStatus.AwaitingPayment || attempt.Order.Status == OrderStatus.Pending)
+                {
+                    await notPaidAttempt.ExecuteUpdateAsync(s => s
+                        .SetProperty(a => a.Status, PaymentAttemptStatus.AwaitingPayment)
                         .SetProperty(a => a.LastVerificationAtUtc, checkedAt)
                         .SetProperty(a => a.LastErrorCode, (string?)null)
                         .SetProperty(a => a.LeaseOwner, (string?)null)
                         .SetProperty(a => a.LeaseUntilUtc, (DateTime?)null), cancellationToken);
+                }
+                else
+                {
+                    // An unpaid provider response cannot reactivate an attempt whose order is terminal.
+                    // Keep the reason for late-payment reconciliation and only release the lease.
+                    await notPaidAttempt.ExecuteUpdateAsync(s => s
+                        .SetProperty(a => a.LastVerificationAtUtc, checkedAt)
+                        .SetProperty(a => a.LeaseOwner, (string?)null)
+                        .SetProperty(a => a.LeaseUntilUtc, (DateTime?)null), cancellationToken);
+                }
                 return new(PaymentVerificationOutcome.NotPaid, result.ReasonCode);
             }
 
@@ -573,8 +589,27 @@ public sealed class PaymentOrchestrationService(
         int batchSize,
         CancellationToken cancellationToken = default)
     {
+        var now = DateTime.UtcNow;
+        var backgroundCutoff = now.Subtract(BackgroundVerificationInterval);
+        var latePaymentCutoff = now.Subtract(LatePaymentVerificationInterval);
         var attempts = await db.PaymentAttempts.AsNoTracking()
-            .Where(a => a.Status == PaymentAttemptStatus.AwaitingPayment || a.Status == PaymentAttemptStatus.RequiresReconciliation)
+            .Where(a => a.GatewayVerifiedAtUtc == null &&
+                ((a.Status == PaymentAttemptStatus.AwaitingPayment &&
+                  a.Order.Status == OrderStatus.Pending &&
+                  (a.LastVerificationAtUtc == null || a.LastVerificationAtUtc <= backgroundCutoff)) ||
+                 (a.Status == PaymentAttemptStatus.RequiresReconciliation &&
+                  ((a.GatewayInvoiceId == null && a.Order.Status == OrderStatus.Pending &&
+                    (a.LastVerificationAtUtc == null || a.LastVerificationAtUtc <= backgroundCutoff)) ||
+                   (a.GatewayInvoiceId != null && a.Order.Status == OrderStatus.Pending &&
+                    (a.LastErrorCode == "GETBYID_TIMEOUT" ||
+                     a.LastErrorCode == "GETBYID_NETWORK_ERROR" ||
+                     a.LastErrorCode == "VERIFICATION_UNAVAILABLE" ||
+                     a.LastErrorCode == "TRANSACTION_EVIDENCE_PENDING" ||
+                     a.LastErrorCode == "TRANSACTION_SCHEMA_NOT_YET_AVAILABLE") &&
+                    (a.LastVerificationAtUtc == null || a.LastVerificationAtUtc <= backgroundCutoff)) ||
+                   (a.GatewayInvoiceId != null && a.Order.Status == OrderStatus.Expired &&
+                    a.LastErrorCode == "RESERVATION_EXPIRED_AFTER_INVOICE" &&
+                    (a.LastVerificationAtUtc == null || a.LastVerificationAtUtc <= latePaymentCutoff))))))
             .OrderBy(a => a.LastVerificationAtUtc ?? a.CreatedAt)
             .Take(Math.Clamp(batchSize, 1, 100))
             .Select(a => new { a.Id, a.GatewayInvoiceId })
