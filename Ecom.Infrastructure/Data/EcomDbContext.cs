@@ -47,11 +47,6 @@ namespace Ecom.Infrastructure.Data
         public DbSet<OutboxMessage> OutboxMessages { get; set; }
         public DbSet<PaymentTransitionAudit> PaymentTransitionAudits { get; set; }
         public DbSet<OrderNumberCounter> OrderNumberCounters { get; set; }
-        public DbSet<WhatsAppInvoice> WhatsAppInvoices { get; set; }
-        public DbSet<WhatsAppInvoiceRetryAudit> WhatsAppInvoiceRetryAudits { get; set; }
-        public DbSet<WhatsAppDeliveryEvent> WhatsAppDeliveryEvents { get; set; }
-        public DbSet<WhatsAppConsentAudit> WhatsAppConsentAudits { get; set; }
-        public DbSet<WhatsAppPhoneVerification> WhatsAppPhoneVerifications { get; set; }
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
         {
@@ -212,62 +207,6 @@ namespace Ecom.Infrastructure.Data
             });
 
             // Configure Order
-            modelBuilder.Entity<WhatsAppInvoice>(entity =>
-            {
-                entity.HasIndex(e => e.PaymentAttemptId).IsUnique();
-                entity.HasIndex(e => e.ProviderMessageId).IsUnique().HasFilter("\"ProviderMessageId\" IS NOT NULL");
-                entity.HasIndex(e => new { e.Status, e.NextAttemptAtUtc });
-                entity.HasOne(e => e.PaymentAttempt).WithMany().HasForeignKey(e => e.PaymentAttemptId).OnDelete(DeleteBehavior.Restrict);
-                entity.Property(e => e.InvoiceNumber).HasMaxLength(100);
-                entity.Property(e => e.Destination).HasMaxLength(16);
-                entity.Property(e => e.AppName).HasMaxLength(100);
-                entity.Property(e => e.ProviderMessageId).HasMaxLength(200);
-                entity.Property(e => e.WhatsAppMessageId).HasMaxLength(200);
-                entity.Property(e => e.MediaTokenHash).HasMaxLength(64);
-                entity.Property(e => e.LeaseOwner).HasMaxLength(100);
-                entity.Property(e => e.LastErrorCode).HasMaxLength(100);
-                entity.Property(e => e.ReconciliationEvidence).HasMaxLength(1000);
-                entity.Property(e => e.RowVersion).IsRowVersion();
-            });
-            modelBuilder.Entity<WhatsAppInvoiceRetryAudit>(entity =>
-            {
-                entity.HasIndex(e => e.InvoiceId).IsUnique();
-                entity.HasIndex(e => e.RequestId).IsUnique();
-                entity.HasOne(e => e.Invoice).WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
-                entity.Property(e => e.AdminId).HasMaxLength(450);
-                entity.Property(e => e.PreviousErrorCode).HasMaxLength(100);
-                entity.Property(e => e.PdfSha256).HasMaxLength(64);
-            });
-            modelBuilder.Entity<WhatsAppDeliveryEvent>(entity =>
-            {
-                entity.HasIndex(e => e.EventKey).IsUnique();
-                entity.HasIndex(e => e.ProviderMessageId);
-                entity.Property(e => e.EventKey).HasMaxLength(64);
-                entity.Property(e => e.AppName).HasMaxLength(100);
-                entity.Property(e => e.ProviderMessageId).HasMaxLength(200);
-                entity.Property(e => e.Destination).HasMaxLength(16);
-                entity.Property(e => e.WhatsAppMessageId).HasMaxLength(200);
-                entity.Property(e => e.Type).HasMaxLength(20);
-            });
-            modelBuilder.Entity<WhatsAppConsentAudit>(entity =>
-            {
-                entity.HasIndex(e => new { e.Phone, e.OccurredAtUtc });
-                entity.Property(e => e.Phone).HasMaxLength(16);
-                entity.Property(e => e.Source).HasMaxLength(50);
-                entity.Property(e => e.ProviderSyncStatus).HasMaxLength(30);
-                entity.Property(e => e.ProviderSyncError).HasMaxLength(200);
-                entity.HasOne(e => e.AppUser).WithMany().HasForeignKey(e => e.AppUserId).OnDelete(DeleteBehavior.SetNull);
-                entity.HasOne(e => e.Order).WithMany().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.SetNull);
-            });
-            modelBuilder.Entity<WhatsAppPhoneVerification>(entity =>
-            {
-                entity.HasIndex(e => new { e.AppUserId, e.Phone, e.ExpiresAtUtc });
-                entity.Property(e => e.Phone).HasMaxLength(16);
-                entity.Property(e => e.CodeHash).HasMaxLength(32);
-                entity.Property(e => e.CodeSalt).HasMaxLength(16);
-                entity.Property(e => e.ProviderMessageId).HasMaxLength(200);
-                entity.HasOne(e => e.AppUser).WithMany().HasForeignKey(e => e.AppUserId).OnDelete(DeleteBehavior.Cascade);
-            });
             modelBuilder.Entity<Order>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -276,8 +215,6 @@ namespace Ecom.Infrastructure.Data
                 entity.Property(e => e.Shipping).HasColumnType("decimal(18,3)");
                 entity.Property(e => e.Tax).HasColumnType("decimal(18,3)");
                 entity.Property(e => e.Total).HasColumnType("decimal(18,3)");
-                entity.Property(e => e.WhatsAppConsentPhone).HasMaxLength(40);
-                entity.Property(e => e.WhatsAppConsentSource).HasMaxLength(50);
                 entity.Property(e => e.GuestAccessTokenHash).HasMaxLength(64);
                 entity.Property(e => e.CheckoutIdempotencyKeyHash).HasMaxLength(64);
                 entity.Property(e => e.CheckoutRequestHash).HasMaxLength(64);
@@ -296,11 +233,6 @@ namespace Ecom.Infrastructure.Data
                       .OnDelete(DeleteBehavior.SetNull);
                 entity.Property(e => e.CouponDiscountAmount).HasColumnType("decimal(18,3)");
                 entity.HasQueryFilter(e => !e.IsDeleted);
-            });
-
-            modelBuilder.Entity<AppUsers>(entity =>
-            {
-                entity.Property(e => e.WhatsAppConsentPhone).HasMaxLength(16);
             });
 
             // Configure OrderItem

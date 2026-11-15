@@ -3,9 +3,8 @@ using Ecom.Application.DTOs.Auth;
 using Ecom.Application.DTOs.Order;
 using Ecom.Application.Services.Interfaces;
 using Ecom.Infrastructure.UnitOfWork;
-using Ecom.Infrastructure.WhatsApp;
+using Ecom.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Ecom.Application.Services
 {
@@ -13,13 +12,11 @@ namespace Ecom.Application.Services
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IMapper _mapper;
-        private readonly GupshupOptions _phoneOptions;
 
-        public AddressService(IUnitOfWork unitOfWork, IMapper mapper, IOptions<GupshupOptions> phoneOptions)
+        public AddressService(IUnitOfWork unitOfWork, IMapper mapper)
         {
             _unitOfWork = unitOfWork;
             _mapper = mapper;
-            _phoneOptions = phoneOptions.Value;
         }
 
         // User address management methods
@@ -44,7 +41,7 @@ namespace Ecom.Application.Services
 
         public async Task<UserAddressDto> CreateAddressAsync(CreateAddressDto addressDto, string userId)
         {
-            addressDto.PhoneNumber = WhatsAppPhone.Normalize(addressDto.PhoneNumber, _phoneOptions)
+            addressDto.PhoneNumber = PhoneNumberNormalizer.Normalize(addressDto.PhoneNumber)
                 ?? throw new ArgumentException("A valid phone is required; use + and the calling code for international numbers.");
 
             // If this is set as default, unset all other default addresses
@@ -67,7 +64,7 @@ namespace Ecom.Application.Services
 
         public async Task<UserAddressDto> UpdateAddressAsync(UpdateAddressDto addressDto, string userId)
         {
-            addressDto.PhoneNumber = WhatsAppPhone.Normalize(addressDto.PhoneNumber, _phoneOptions)
+            addressDto.PhoneNumber = PhoneNumberNormalizer.Normalize(addressDto.PhoneNumber)
                 ?? throw new ArgumentException("A valid phone is required; use + and the calling code for international numbers.");
 
             var existingAddress = await _unitOfWork.ShippingAddresses.GetByIdAsync(addressDto.Id);
@@ -177,7 +174,7 @@ namespace Ecom.Application.Services
 
         public async Task<ShippingAddressDto> CreateAddressLegacyAsync(ShippingAddressCreateDto addressDto, string userId)
         {
-            addressDto.Phone = WhatsAppPhone.Normalize(addressDto.Phone, _phoneOptions)
+            addressDto.Phone = PhoneNumberNormalizer.Normalize(addressDto.Phone)
                 ?? throw new ArgumentException("A valid phone is required; use + and the calling code for international numbers.");
 
             var address = _mapper.Map<Domain.Entity.ShippingAddress>(addressDto);
@@ -193,7 +190,7 @@ namespace Ecom.Application.Services
 
         public async Task<ShippingAddressDto> UpdateAddressLegacyAsync(ShippingAddressUpdateDto addressDto, string userId)
         {
-            addressDto.Phone = WhatsAppPhone.Normalize(addressDto.Phone, _phoneOptions)
+            addressDto.Phone = PhoneNumberNormalizer.Normalize(addressDto.Phone)
                 ?? throw new ArgumentException("A valid phone is required; use + and the calling code for international numbers.");
 
             var existingAddress = await _unitOfWork.ShippingAddresses.GetByIdAsync(addressDto.Id);

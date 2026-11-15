@@ -5,11 +5,18 @@ using Ecom.Domain.Interfaces;
 using Microsoft.Playwright;
 using Microsoft.Extensions.Options;
 
-namespace Ecom.Infrastructure.WhatsApp;
+namespace Ecom.Infrastructure.Invoices;
+
+public sealed class InvoicePdfOptions
+{
+    public string? BrowserChannel { get; set; }
+
+    public bool IsValid() => BrowserChannel is null or "" or "chrome" or "msedge" or "chromium";
+}
 
 // Chromium provides Arabic shaping, bidi layout, embedded fonts and paginated, searchable PDF.
 // All data is HTML-escaped and the renderer never makes outbound resource requests.
-public sealed class InvoicePdfRenderer(IOptions<GupshupOptions> options) : IInvoicePdfRenderer
+public sealed class InvoicePdfRenderer(IOptions<InvoicePdfOptions> options) : IInvoicePdfRenderer
 {
     public async Task<byte[]> RenderAsync(InvoiceData invoice, CancellationToken cancellationToken)
     {
@@ -17,7 +24,7 @@ public sealed class InvoicePdfRenderer(IOptions<GupshupOptions> options) : IInvo
         using var playwright = await Playwright.CreateAsync();
         // Playwright resolves its versioned Chromium from PLAYWRIGHT_BROWSERS_PATH.
         // Linux must use bundled Chromium, rather than a Windows-only installed Edge channel.
-        var channel = options.Value.PdfBrowserChannel;
+        var channel = options.Value.BrowserChannel;
         if (OperatingSystem.IsLinux() && channel is not (null or "" or "chromium"))
             throw new InvalidOperationException("INVOICE_LINUX_REQUIRES_BUNDLED_CHROMIUM");
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true, Channel = channel, Timeout = 30000 });

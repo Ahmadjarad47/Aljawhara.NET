@@ -11,14 +11,3 @@ public interface IInvoicePdfRenderer
 {
     Task<byte[]> RenderAsync(InvoiceData invoice, CancellationToken cancellationToken);
 }
-
-public enum WhatsAppSendOutcome { Accepted, Rejected, RetryableRejection, Unknown }
-public sealed record WhatsAppSendResult(WhatsAppSendOutcome Outcome, string? MessageId = null, string? ErrorCode = null);
-
-public interface IGupshupWhatsAppService
-{
-    Task<WhatsAppSendResult> SendInvoiceAsync(string destination, string orderNumber, string mediaUrl,
-        CancellationToken cancellationToken);
-    Task<WhatsAppSendResult> SendPhoneVerificationCodeAsync(string destination, string code,
-        CancellationToken cancellationToken);
-}

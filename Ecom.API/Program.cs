@@ -22,8 +22,7 @@ using System.IO.Compression;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.OpenApi;
 using Ecom.API.Monitoring;
-using Ecom.Application.WhatsApp;
-using Ecom.Infrastructure.WhatsApp;
+using Ecom.Infrastructure.Invoices;
 using Ecom.API.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Ecom.Application.Telegram;
@@ -231,24 +230,11 @@ builder.Services.AddHttpClient<TelegramOrderNotificationService>(client =>
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<TelegramOrderNotificationProcessor>();
 builder.Services.AddScoped<ISadadInvoiceGateway, SadadInvoiceGateway>();
-builder.Services.AddOptions<GupshupOptions>()
-    .Configure(options =>
-    {
-        builder.Configuration.GetSection("Gupshup").Bind(options);
-        if (options.Environment == "Sandbox") builder.Configuration.GetSection("Gupshup_sandbox").Bind(options);
-        // Gupshup is intentionally disabled for every environment. Telegram now
-        // handles paid-order notifications, and no WhatsApp provider calls may run.
-        options.Enabled = false;
-    })
-    .Validate(options => options.IsValid(), "Invalid Gupshup settings. Configure sender, country, webhook secret, public HTTPS URL and template/test allowlist before enabling.")
+builder.Services.AddOptions<InvoicePdfOptions>()
+    .BindConfiguration("InvoicePdf")
+    .Validate(options => options.IsValid(), "InvoicePdf:BrowserChannel must be chrome, msedge, chromium, or empty.")
     .ValidateOnStart();
-builder.Services.AddHttpClient<IGupshupWhatsAppService, GupshupWhatsAppService>(client => client.Timeout = TimeSpan.FromSeconds(30))
-    .RedactLoggedHeaders(["apikey"])
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<IInvoicePdfRenderer, InvoicePdfRenderer>();
-builder.Services.AddScoped<WhatsAppInvoiceProcessor>();
-builder.Services.AddScoped<WhatsAppInvoicePreparationRetry>();
-builder.Services.AddScoped<WhatsAppConsentService>();
 builder.Services.AddScoped<PaymentOrchestrationService>();
 builder.Services.AddScoped<IPaymentOrchestrationService>(sp => sp.GetRequiredService<PaymentOrchestrationService>());
 builder.Services.AddScoped<IPaymentFinalizationService>(sp => sp.GetRequiredService<PaymentOrchestrationService>());

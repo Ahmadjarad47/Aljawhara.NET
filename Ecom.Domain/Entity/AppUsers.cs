@@ -12,9 +12,5 @@ namespace Ecom.Domain.Entity
         public List<Order> Orders { get; set; } = new List<Order>();
         public ShippingAddress? ShippingAddresses { get; set; } 
         public List<Transaction> Transactions { get; set; } = new List<Transaction>();
-        public bool WhatsAppNotificationsEnabled { get; set; }
-        public string? WhatsAppConsentPhone { get; set; }
-        public DateTime? WhatsAppConsentAtUtc { get; set; }
-        public DateTime? WhatsAppConsentRevokedAtUtc { get; set; }
     }
 }

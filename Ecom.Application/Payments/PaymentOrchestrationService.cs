@@ -182,7 +182,7 @@ public sealed class PaymentOrchestrationService(
     {
         var now = DateTime.UtcNow;
         var orderIds = await db.InventoryReservations.AsNoTracking().Where(r => r.Status == ReservationStatus.Active && r.ExpiresAtUtc <= now)
-            .Select(r => r.OrderId).Distinct().Take(100).ToListAsync(cancellationToken);
+            .Select(r => r.OrderId).Distinct().OrderBy(orderId => orderId).Take(100).ToListAsync(cancellationToken);
         var expired = 0;
         foreach (var orderId in orderIds)
         {

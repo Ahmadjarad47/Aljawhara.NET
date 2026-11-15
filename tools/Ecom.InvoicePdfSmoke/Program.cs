@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Ecom.Domain.Interfaces;
-using Ecom.Infrastructure.WhatsApp;
+using Ecom.Infrastructure.Invoices;
 using Microsoft.Extensions.Options;
 
 if (args.FirstOrDefault() == "install") return Microsoft.Playwright.Program.Main(args);
@@ -8,9 +8,9 @@ var output = args.FirstOrDefault() ?? "/tmp/invoice-pdf-smoke";
 Directory.CreateDirectory(output);
 Console.WriteLine($"User={Environment.UserName}; OS={System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
 Console.WriteLine($"PLAYWRIGHT_BROWSERS_PATH={Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH")}");
-var rendererOptions = new GupshupOptions
+var rendererOptions = new InvoicePdfOptions
 {
-    PdfBrowserChannel = OperatingSystem.IsWindows() ? "msedge" : "chromium"
+    BrowserChannel = OperatingSystem.IsWindows() ? "msedge" : "chromium"
 };
 var renderer = new InvoicePdfRenderer(Options.Create(rendererOptions));
 foreach (var count in new[] { 0, 3, 60 })

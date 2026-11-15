@@ -99,7 +99,6 @@ public sealed class AuthSessionService(EcomDbContext db, IJwtService jwt, IConfi
             {
                 Id = user.Id, Username = user.UserName ?? "", Email = user.Email ?? "", PhoneNumber = user.PhoneNumber ?? "",
                 EmailConfirmed = user.EmailConfirmed, PhoneNumberConfirmed = user.PhoneNumberConfirmed,
-                WhatsAppNotificationsEnabled = user.WhatsAppNotificationsEnabled, WhatsAppConsentPhone = user.WhatsAppConsentPhone,
                 IsActive = user.IsActive, CreatedAt = user.CreatedAt
             }
         };
