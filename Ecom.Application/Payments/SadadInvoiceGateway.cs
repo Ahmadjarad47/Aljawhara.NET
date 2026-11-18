@@ -14,7 +14,7 @@ namespace Ecom.Application.Payments;
 
 public sealed class SadadInvoiceGateway(
     EcomDbContext db,
-    ITransactionService transactions,
+    ISadadTokenProvider tokenProvider,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<SadadInvoiceGateway> logger) : ISadadInvoiceGateway
@@ -43,7 +43,7 @@ public sealed class SadadInvoiceGateway(
         var order = await db.Orders.Include(o => o.Items).Include(o => o.ShippingAddress).Include(o => o.AppUser)
             .Include(o => o.Coupon).AsNoTracking().SingleAsync(o => o.Id == attempt.OrderId, cancellationToken);
         TokenResponse tokens;
-        try { tokens = await transactions.GenerateTokens(cancellationToken); }
+        try { tokens = await tokenProvider.GenerateTokensAsync(cancellationToken); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
@@ -142,7 +142,7 @@ public sealed class SadadInvoiceGateway(
 
         try
         {
-            var tokens = await transactions.GenerateTokens(cancellationToken);
+            var tokens = await tokenProvider.GenerateTokensAsync(cancellationToken);
             var evidenceRetryCount = Math.Clamp(configuration.GetValue(EvidenceRetryCountKey, 2), 0, 3);
             var evidenceRetryDelayMilliseconds = Math.Clamp(
                 configuration.GetValue(EvidenceRetryDelayMillisecondsKey, 750), 0, 5_000);
@@ -205,7 +205,7 @@ public sealed class SadadInvoiceGateway(
 
         try
         {
-            var tokens = await transactions.GenerateTokens(cancellationToken);
+            var tokens = await tokenProvider.GenerateTokensAsync(cancellationToken);
             var uri = $"api/Invoice/getall?Ref_Number={Uri.EscapeDataString(attempt.MerchantReference)}&vendor_Id={expectedVendorId.ToString(CultureInfo.InvariantCulture)}";
          
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);

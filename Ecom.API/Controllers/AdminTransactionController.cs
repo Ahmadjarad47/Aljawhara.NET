@@ -15,13 +15,16 @@ namespace Ecom.API.Controllers
     public class AdminTransactionController : ControllerBase
     {
         private readonly ITransactionService _transactionService;
+        private readonly ITransactionAnalyticsService _analyticsService;
         private readonly ISadadPaymentVerificationService _paymentVerification;
 
         public AdminTransactionController(
             ITransactionService transactionService,
+            ITransactionAnalyticsService analyticsService,
             ISadadPaymentVerificationService paymentVerification)
         {
             _transactionService = transactionService;
+            _analyticsService = analyticsService;
             _paymentVerification = paymentVerification;
         }
 
@@ -348,7 +351,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var analytics = await _transactionService.GetTransactionAnalyticsAsync(startDate, endDate);
+                var analytics = await _analyticsService.GetTransactionAnalyticsAsync(startDate, endDate);
                 return Ok(analytics);
             }
             catch (Exception ex)
@@ -365,7 +368,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var analytics = await _transactionService.GetTransactionAnalyticsByOrderAsync(orderId);
+                var analytics = await _analyticsService.GetTransactionAnalyticsByOrderAsync(orderId);
                 return Ok(analytics);
             }
             catch (Exception ex)
@@ -384,7 +387,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var revenue = await _transactionService.GetRevenueByPaymentMethodAsync(startDate, endDate);
+                var revenue = await _analyticsService.GetRevenueByPaymentMethodAsync(startDate, endDate);
                 var result = revenue.ToDictionary(kvp => kvp.Key.ToString(), kvp => kvp.Value);
                 return Ok(result);
             }
@@ -405,7 +408,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var trends = await _transactionService.GetTransactionTrendsAsync(startDate, endDate, period);
+                var trends = await _analyticsService.GetTransactionTrendsAsync(startDate, endDate, period);
                 return Ok(trends);
             }
             catch (Exception ex)
@@ -424,7 +427,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var transactions = await _transactionService.GetRefundedTransactionsAsync(startDate, endDate);
+                var transactions = await _analyticsService.GetRefundedTransactionsAsync(startDate, endDate);
                 return Ok(transactions);
             }
             catch (Exception ex)
@@ -443,7 +446,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var total = await _transactionService.GetTotalRefundedAmountAsync(startDate, endDate);
+                var total = await _analyticsService.GetTotalRefundedAmountAsync(startDate, endDate);
                 return Ok(new { TotalRefundedAmount = total });
             }
             catch (Exception ex)
@@ -460,7 +463,7 @@ namespace Ecom.API.Controllers
         {
             try
             {
-                var canRefund = await _transactionService.CanRefundTransactionAsync(id);
+                var canRefund = await _analyticsService.CanRefundTransactionAsync(id);
                 return Ok(new { CanRefund = canRefund });
             }
             catch (Exception ex)
