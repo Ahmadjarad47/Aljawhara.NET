@@ -289,14 +289,37 @@ public sealed class SadadInvoiceGateway(
             return new(SadadInvoiceVerificationOutcome.Invalid, "MERCHANT_REFERENCE_MISMATCH");
         if (!string.Equals(currency, attempt.Currency, StringComparison.Ordinal) || !string.Equals(currency, "KWD", StringComparison.Ordinal))
             return new(SadadInvoiceVerificationOutcome.Invalid, "CURRENCY_MISMATCH");
-        if (!KwdMoney.EqualsAtSettlementPrecision(amount, attempt.Amount) ||
-            !KwdMoney.EqualsAtSettlementPrecision(total, attempt.Amount))
+        // The invoice is submitted with the gross amount plus discount_Amount, and Sadad
+        // collects gross minus the discount. The settled figure is therefore "total", which
+        // must equal the attempt amount; "amount" is the invoice headline and may be echoed
+        // either as the submitted gross or already net, so both are accepted there and
+        // anything else is treated as a tampered invoice. Without a discount the two are
+        // equal and this is the same single comparison as before.
+        var expectedNet = KwdMoney.Round(attempt.Amount);
+        var expectedGross = KwdMoney.Round(orderAmounts.Gross);
+        if (!KwdMoney.EqualsAtSettlementPrecision(expectedGross - orderAmounts.Discount, expectedNet))
         {
             logger.LogWarning(
+                "Order amount arithmetic does not match the payment attempt for PaymentAttemptId={PaymentAttemptId}. ReasonCode={ReasonCode}. ExpectedAmount={ExpectedAmount}, ExpectedGrossAmount={ExpectedGrossAmount}, ExpectedDiscountAmount={ExpectedDiscountAmount}",
+                attempt.Id, "ORDER_AMOUNT_ARITHMETIC_MISMATCH", attempt.Amount, orderAmounts.Gross, orderAmounts.Discount);
+            return new(SadadInvoiceVerificationOutcome.RequiresReconciliation, "ORDER_AMOUNT_ARITHMETIC_MISMATCH");
+        }
+        if (!KwdMoney.EqualsAtSettlementPrecision(total, expectedNet) ||
+            (!KwdMoney.EqualsAtSettlementPrecision(amount, expectedGross) &&
+             !KwdMoney.EqualsAtSettlementPrecision(amount, expectedNet)))
+        {
+            // A collected gross on a discounted invoice means the discount was not applied by
+            // the provider. The payment is real, so it needs a human, not a rejection.
+            var overCollectedDiscount = orderAmounts.Discount > 0m &&
+                KwdMoney.EqualsAtSettlementPrecision(total, expectedGross);
+            var reasonCode = overCollectedDiscount ? "GATEWAY_DISCOUNT_NOT_APPLIED" : "AMOUNT_FIELDS_MISMATCH";
+            logger.LogWarning(
                 "Sadad amount comparison failed for PaymentAttemptId={PaymentAttemptId}. ReasonCode={ReasonCode}. ExpectedAmount={ExpectedAmount}, ExpectedGrossAmount={ExpectedGrossAmount}, ExpectedDiscountAmount={ExpectedDiscountAmount}, GatewayAmount={GatewayAmount}, GatewayTotal={GatewayTotal}, GatewaySubtotal={GatewaySubtotal}",
-                attempt.Id, "AMOUNT_FIELDS_MISMATCH", attempt.Amount, orderAmounts.Gross, orderAmounts.Discount,
+                attempt.Id, reasonCode, attempt.Amount, orderAmounts.Gross, orderAmounts.Discount,
                 amount, total, subtotal);
-            return new(SadadInvoiceVerificationOutcome.Invalid, "AMOUNT_FIELDS_MISMATCH");
+            return overCollectedDiscount
+                ? new(SadadInvoiceVerificationOutcome.RequiresReconciliation, reasonCode)
+                : new(SadadInvoiceVerificationOutcome.Invalid, reasonCode);
         }
         if (!KwdMoney.EqualsAtSettlementPrecision(refundedAmount, 0m))
             return new(SadadInvoiceVerificationOutcome.Unsupported, "REFUND_OR_PARTIAL_REFUND_REQUIRES_RECONCILIATION");
@@ -309,7 +332,7 @@ public sealed class SadadInvoiceGateway(
         string? invoiceTransactionId = null;
         if (TryRequiredIdentifier(invoice, "transactionID", out var parsedInvoiceTransactionId))
             invoiceTransactionId = parsedInvoiceTransactionId;
-        var evidence = AnalyzeTransactionEvidence(invoice, invoiceId, attempt.Amount, attempt.Currency);
+        var evidence = AnalyzeTransactionEvidence(invoice, invoiceId, expectedNet, expectedGross, attempt.Currency);
         var evidenceDecision = DecideTransactionEvidence(attempt.Id, invoiceId, evidence, isFinalEvidenceAttempt);
         if (evidenceDecision != null)
             return evidenceDecision;
@@ -359,7 +382,8 @@ public sealed class SadadInvoiceGateway(
     private static TransactionEvidence AnalyzeTransactionEvidence(
         JsonElement invoice,
         string invoiceId,
-        decimal expectedAmount,
+        decimal expectedNetAmount,
+        decimal expectedGrossAmount,
         string expectedCurrency)
     {
         if (!TryGetPropertyIgnoreCase(invoice, "transactions", out var transactionsElement) ||
@@ -410,7 +434,11 @@ public sealed class SadadInvoiceGateway(
             var hasCurrency = TryRequiredString(transaction, ["currencyCode", "currency_Code", "currency"], out var transactionCurrency);
 
             var invoiceMatches = !hasInvoiceId || string.Equals(transactionInvoiceId, invoiceId, StringComparison.Ordinal);
-            var amountMatches = !hasAmount || KwdMoney.EqualsAtSettlementPrecision(transactionAmount, expectedAmount);
+            // Corroborating evidence only: the settled figure was already checked against the
+            // invoice total, so a row carrying the gross instead of the net is not a conflict.
+            var amountMatches = !hasAmount ||
+                KwdMoney.EqualsAtSettlementPrecision(transactionAmount, expectedNetAmount) ||
+                KwdMoney.EqualsAtSettlementPrecision(transactionAmount, expectedGrossAmount);
             var currencyMatches = !hasCurrency ||
                 (string.Equals(transactionCurrency, expectedCurrency, StringComparison.OrdinalIgnoreCase) &&
                  string.Equals(transactionCurrency, "KWD", StringComparison.OrdinalIgnoreCase));

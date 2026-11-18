@@ -237,6 +237,7 @@ public sealed class PaymentOrchestrationService(
         return expired;
     }
 
+    /// <param name="amount">The settled amount, net of any coupon discount, i.e. the attempt amount.</param>
     public Task<bool> FinalizeVerifiedAsync(int paymentAttemptId, string evidenceId, string gatewayInvoiceId, string merchantReference, string merchantIdentity, decimal amount, string currency, CancellationToken cancellationToken = default)
     {
         if (!configuration.GetValue<bool>("Sadad:Verification:ContractProfileCertified") ||
@@ -263,14 +264,22 @@ public sealed class PaymentOrchestrationService(
             var expectedMerchantIdentity = configuration["Sadad:MerchantVendorId"];
             if (string.IsNullOrWhiteSpace(expectedMerchantIdentity))
                 expectedMerchantIdentity = configuration["Sadad:MerchantIdentity"];
+            // The attempt amount is the net the customer owes. The invoice is submitted gross
+            // with a separate discount, so the provider's settled figure is Total, while
+            // Amount is the invoice headline and may be echoed gross or net.
+            var expectedNetAmount = KwdMoney.Round(attempt.Amount);
+            var expectedGrossAmount = KwdMoney.Round(attempt.Order.Subtotal + attempt.Order.Shipping + attempt.Order.Tax);
+            var expectedDiscount = attempt.Order.CouponDiscountAmount ?? 0m;
             if (!string.Equals(attempt.GatewayInvoiceId, payment.GatewayInvoiceId, StringComparison.Ordinal) ||
                 !string.Equals(attempt.MerchantReference, payment.MerchantReference, StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(expectedMerchantIdentity) ||
                 !string.Equals(expectedMerchantIdentity, merchantIdentity, StringComparison.Ordinal) ||
                 !string.Equals(payment.Currency, attempt.Currency, StringComparison.Ordinal) ||
                 !string.Equals(payment.Currency, "KWD", StringComparison.Ordinal) ||
-                !KwdMoney.EqualsAtSettlementPrecision(payment.Amount, attempt.Amount) ||
-                !KwdMoney.EqualsAtSettlementPrecision(payment.Total, attempt.Amount) ||
+                !KwdMoney.EqualsAtSettlementPrecision(expectedGrossAmount - expectedDiscount, expectedNetAmount) ||
+                !KwdMoney.EqualsAtSettlementPrecision(payment.Total, expectedNetAmount) ||
+                (!KwdMoney.EqualsAtSettlementPrecision(payment.Amount, expectedGrossAmount) &&
+                 !KwdMoney.EqualsAtSettlementPrecision(payment.Amount, expectedNetAmount)) ||
                 !KwdMoney.EqualsAtSettlementPrecision(payment.RefundedAmount, 0m))
                 return false;
             var verifiedAmount = KwdMoney.Round(payment.Amount);

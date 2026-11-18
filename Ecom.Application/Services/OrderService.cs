@@ -175,8 +175,10 @@ namespace Ecom.Application.Services
                         foreach (var item in orderItems)
                         {
                             item.OrderId = order.Id;
+                            // Losing the race for the last unit is a stock outcome, not a server
+                            // fault: report it like the pre-check above instead of a gateway error.
                             if (!await _productService.ReduceProductStockAsync(item.ProductId, item.Quantity))
-                                throw new InvalidOperationException($"Failed to reserve stock for {item.ProductId}.");
+                                throw new ArgumentException($"Insufficient stock for '{item.Name}'.");
                             // The stock write holds the product row lock. Snapshot the current image
                             // here so concurrent catalog edits cannot leave a new order referencing a removed object.
                             var images = await ecomDb.Products.Where(p => p.Id == item.ProductId)

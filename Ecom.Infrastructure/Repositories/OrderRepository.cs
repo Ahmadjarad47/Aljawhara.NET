@@ -13,6 +13,11 @@ namespace Ecom.Infrastructure.Repositories
         {
         }
 
+        // Order state, reservation expiry and guest-access revocation are written with
+        // ExecuteUpdate by the payment pipeline, which cannot invalidate a cached copy.
+        protected override bool CacheEntities => false;
+        protected override bool CacheCollections => false;
+
         public async Task<IEnumerable<Order>> GetOrdersByUserAsync(string userId)
         {
             return await _dbSet

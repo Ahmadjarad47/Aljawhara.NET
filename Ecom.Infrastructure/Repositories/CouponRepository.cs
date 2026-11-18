@@ -12,6 +12,11 @@ namespace Ecom.Infrastructure.Repositories
         {
         }
 
+        // UsedCount is reserved and released with ExecuteUpdate, so a cached copy would let
+        // an edit write a stale count back over the live one and reopen the usage limit.
+        protected override bool CacheEntities => false;
+        protected override bool CacheCollections => false;
+
         public async Task<Coupon?> GetByCodeAsync(string code)
         {
             return await _context.Coupons

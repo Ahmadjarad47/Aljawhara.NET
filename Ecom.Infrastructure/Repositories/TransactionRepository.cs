@@ -13,6 +13,11 @@ namespace Ecom.Infrastructure.Repositories
         {
         }
 
+        // Status, GatewayInvoiceId and GatewayVerifiedAtUtc are written with ExecuteUpdate
+        // by the verification pipeline; a cached copy would hide a settled payment.
+        protected override bool CacheEntities => false;
+        protected override bool CacheCollections => false;
+
         public async Task<Transaction?> GetTransactionWithDetailsAsync(int id)
         {
             return await _context.Transactions

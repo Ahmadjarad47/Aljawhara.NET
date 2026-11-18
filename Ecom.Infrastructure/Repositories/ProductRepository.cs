@@ -13,6 +13,11 @@ namespace Ecom.Infrastructure.Repositories
         {
         }
 
+        // TotalInStock and IsInStock are written with ExecuteUpdate on every order, so a
+        // single product must never be served from cache: checkout prices and validates
+        // stock from this read. Collections stay cached and are invalidated on stock writes.
+        protected override bool CacheEntities => false;
+
         public async Task<IEnumerable<Product>> GetProductsByCategoryAsync(int categoryId)
         {
             var products = await _dbSet

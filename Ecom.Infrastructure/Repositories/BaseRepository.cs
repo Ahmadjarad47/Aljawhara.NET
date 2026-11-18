@@ -16,6 +16,27 @@ namespace Ecom.Infrastructure.Repositories
 
         private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(7);
 
+        /// <summary>
+        /// Single-entity caching. Entities whose rows are written outside this repository
+        /// (ExecuteUpdate on stock, coupon usage, payment and order state) must opt out:
+        /// the cached copy is never invalidated by those writes, so it would serve a stale
+        /// snapshot for <see cref="CacheDuration"/> and be written back over the live row.
+        /// </summary>
+        protected virtual bool CacheEntities => true;
+
+        /// <summary>
+        /// GetAll / GetAllActive caching. Opt out for entity types whose collections must
+        /// reflect writes made outside this repository.
+        /// </summary>
+        protected virtual bool CacheCollections => true;
+
+        /// <summary>
+        /// Entities are read without tracking only when they may be cached, because a cached
+        /// instance is shared between concurrent requests. Uncached reads stay tracked so a
+        /// later Update writes just the modified columns instead of the whole row.
+        /// </summary>
+        private IQueryable<T> ReadQuery(bool cacheable) => cacheable ? _dbSet.AsNoTracking() : _dbSet;
+
         public BaseRepository(EcomDbContext context, IMemoryCache cache)
         {
             _context = context;
@@ -28,14 +49,14 @@ namespace Ecom.Infrastructure.Repositories
         {
             var cacheKey = GetByIdCacheKey(id);
 
-            if (_cache.TryGetValue(cacheKey, out T? cachedEntity))
+            if (CacheEntities && _cache.TryGetValue(cacheKey, out T? cachedEntity))
             {
                 return cachedEntity;
             }
 
-            var entity = await _dbSet.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            var entity = await ReadQuery(CacheEntities).FirstOrDefaultAsync(x => x.Id == id);
 
-            if (entity != null)
+            if (entity != null && CacheEntities)
             {
                 _cache.Set(cacheKey, entity, GetCacheEntryOptions());
             }
@@ -47,16 +68,15 @@ namespace Ecom.Infrastructure.Repositories
         {
             var cacheKey = GetActiveByIdCacheKey(id);
 
-            if (_cache.TryGetValue(cacheKey, out T? cachedEntity))
+            if (CacheEntities && _cache.TryGetValue(cacheKey, out T? cachedEntity))
             {
                 return cachedEntity;
             }
 
-            var entity = await _dbSet
-                .AsNoTracking()
+            var entity = await ReadQuery(CacheEntities)
                 .FirstOrDefaultAsync(x => x.Id == id && x.IsActive && !x.IsDeleted);
 
-            if (entity != null)
+            if (entity != null && CacheEntities)
             {
                 _cache.Set(cacheKey, entity, GetCacheEntryOptions());
             }
@@ -68,14 +88,15 @@ namespace Ecom.Infrastructure.Repositories
         {
             var cacheKey = GetAllCacheKey();
 
-            if (_cache.TryGetValue(cacheKey, out List<T>? cachedList))
+            if (CacheCollections && _cache.TryGetValue(cacheKey, out List<T>? cachedList) && cachedList is not null)
             {
                 return cachedList;
             }
 
             var items = await _dbSet.AsNoTracking().ToListAsync();
 
-            _cache.Set(cacheKey, items, GetCacheEntryOptions(items.Count));
+            if (CacheCollections)
+                _cache.Set(cacheKey, items, GetCacheEntryOptions(items.Count));
 
             return items;
         }
@@ -84,7 +105,7 @@ namespace Ecom.Infrastructure.Repositories
         {
             var cacheKey = GetAllActiveCacheKey();
 
-            if (_cache.TryGetValue(cacheKey, out List<T>? cachedList))
+            if (CacheCollections && _cache.TryGetValue(cacheKey, out List<T>? cachedList) && cachedList is not null)
             {
                 return cachedList;
             }
@@ -94,7 +115,8 @@ namespace Ecom.Infrastructure.Repositories
                 .Where(x => x.IsActive && !x.IsDeleted)
                 .ToListAsync();
 
-            _cache.Set(cacheKey, items, GetCacheEntryOptions(items.Count));
+            if (CacheCollections)
+                _cache.Set(cacheKey, items, GetCacheEntryOptions(items.Count));
 
             return items;
         }
@@ -175,8 +197,9 @@ namespace Ecom.Infrastructure.Repositories
             }
             else
             {
-                // Entity is already tracked, just mark as modified
-                trackedEntity.State = EntityState.Modified;
+                // Entity is already tracked: leave the state alone so change detection writes
+                // only the properties the caller actually changed. Forcing Modified here would
+                // mark every property dirty and overwrite columns written by another request.
             }
             
             InvalidateCacheForEntity(entity);
