@@ -106,7 +106,7 @@ public sealed class InvoicePdfRenderer(IOptions<InvoicePdfOptions> options) : II
             Format = "A4", PrintBackground = true, PreferCSSPageSize = true,
             DisplayHeaderFooter = true,
             HeaderTemplate = $"<div style='font:9px Arial;width:100%;text-align:center;color:#6b7280'>{WebUtility.HtmlEncode(invoice.InvoiceNumber)}</div>",
-            FooterTemplate = "<div style='font:10px Arial;width:100%;text-align:center;color:#6b7280'><span class='pageNumber'></span> / <span class='totalPages'></span> &nbsp; | &nbsp; ALJAWHARA PLUS</div>",
+            FooterTemplate = "<div style='font:10px Arial;width:100%;text-align:center;color:#6b7280'><span class='pageNumber'></span> / <span class='totalPages'></span> &nbsp; | &nbsp; ALJAWHARA</div>",
             Margin = new() { Top = "16mm", Bottom = "18mm", Left = "14mm", Right = "14mm" }
         });
     }
@@ -150,12 +150,12 @@ public sealed class InvoicePdfRenderer(IOptions<InvoicePdfOptions> options) : II
             .sumrow{display:flex;justify-content:space-between;padding:7px 10px;gap:15px}.total{background:#173f3e;color:white;padding:15px 12px;font-weight:700;font-size:17px;margin-top:9px;border-radius:5px}
             .thanks{border-top:1px solid #ded8ca;margin-top:32px;padding-top:16px;text-align:center;color:#61737b;font-size:11px;break-inside:avoid}
             </style></head><body>
-            <section id="invoice-intro"><header class="brand"><img src="data:image/png;base64,{{logoData}}" width="100" height="65" style="object-fit:contain" alt="شعار الجوهرة"><div><h1>الجوهرة بلس</h1><div class="en">ALJAWHARA PLUS</div></div></header>
+            <section id="invoice-intro"><header class="brand"><img src="data:image/png;base64,{{logoData}}" width="100" height="65" style="object-fit:contain" alt="شعار الجوهرة"><div><h1>الجوهرة</h1><div class="en">ALJAWHARA</div></div></header>
             <h2>فاتورة الطلب</h2><span class="paid">مدفوع بنجاح</span>
             <section class="meta"><div><div class="label">رقم الفاتورة</div><div class="value latin">{{H(i.InvoiceNumber)}}</div></div><div><div class="label">رقم الطلب</div><div class="value latin">{{H(i.OrderNumber)}}</div></div><div><div class="label">اسم الزبون</div><div class="value">{{H(i.CustomerName)}}</div></div><div><div class="label">تاريخ تأكيد الدفع - توقيت الكويت</div><div class="value latin">{{paidAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}}</div></div>{{extraMeta}}</section></section>
             <table><thead><tr><th>المنتج</th><th class="number">الكمية</th><th class="number">سعر الوحدة<br>KWD</th><th class="number">الإجمالي<br>KWD</th></tr></thead><tbody>{{rows}}</tbody></table>
             <section id="invoice-ending"><section class="summary"><div class="sumrow"><span>المجموع الفرعي</span><span class="latin">{{M(i.Subtotal)}}</span></div><div class="sumrow"><span>الخصم</span><span class="latin">{{M(i.Discount)}}</span></div><div class="sumrow"><span>رسوم التوصيل</span><span class="latin">{{M(i.Shipping)}}</span></div><div class="sumrow"><span>الضريبة</span><span class="latin">{{M(i.Tax)}}</span></div><div class="sumrow total"><span>المبلغ النهائي</span><span class="latin">{{M(i.Total)}} KWD</span></div></section>
-            <footer class="thanks">شكراً لتسوقك من الجوهرة بلس<br>تم إنشاء هذه الفاتورة بعد تأكيد الدفع من سجلات الطلب.</footer></section>
+            <footer class="thanks">شكراً لتسوقك من الجوهرة<br>تم إنشاء هذه الفاتورة بعد تأكيد الدفع من سجلات الطلب.</footer></section>
             </body></html>
             """;
     }
