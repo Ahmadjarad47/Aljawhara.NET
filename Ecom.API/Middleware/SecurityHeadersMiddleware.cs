@@ -13,6 +13,13 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvi
         "img-src 'self' data: https:; " +
         "font-src 'self' data:;";
 
+    private const string SwaggerContentSecurityPolicy =
+        "default-src 'self'; " +
+        "script-src 'self' 'unsafe-inline'; " +
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data:; " +
+        "font-src 'self' data:;";
+
     public async Task InvokeAsync(HttpContext context)
     {
         if (context.Request.Path.StartsWithSegments("/api"))
@@ -36,7 +43,12 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvi
         // We only set it in production for additional security. In development, we skip it
         // to avoid conflicts with the frontend's CSP configuration.
         if (!environment.IsDevelopment())
-            context.Response.Headers.Append("Content-Security-Policy", ContentSecurityPolicy);
+        {
+            var policy = context.Request.Path.StartsWithSegments("/swagger")
+                ? SwaggerContentSecurityPolicy
+                : ContentSecurityPolicy;
+            context.Response.Headers.Append("Content-Security-Policy", policy);
+        }
 
         // Remove server header for security
         context.Response.Headers.Remove("Server");

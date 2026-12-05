@@ -104,6 +104,10 @@ The API will be available at:
 - HTTPS: `https://localhost:7130`
 - Swagger UI: `https://localhost:7130/swagger`
 
+Swagger is enabled automatically in Development. To expose it in a controlled
+deployment, set `Swagger__Enabled=true`; the UI is then served at `/swagger` and
+the OpenAPI document at `/swagger/v1/swagger.json`.
+
 ## 📚 API Endpoints
 
 ### Authentication

@@ -63,16 +63,21 @@ public static class ApiServiceExtensions
     {
         services.AddSwaggerGen(c =>
         {
-            c.SwaggerDoc("v1", new() { Title = "Ecom Badder API", Version = "v2" });
+            c.SwaggerDoc("v1", new()
+            {
+                Title = "Aljawhara Plus API",
+                Version = "v1",
+                Description = "HTTP API for the Aljawhara Plus storefront and administration portal."
+            });
 
             c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme()
             {
                 Name = "Authorization",
-                Type = SecuritySchemeType.ApiKey,
+                Type = SecuritySchemeType.Http,
                 Scheme = "Bearer",
                 BearerFormat = "JWT",
                 In = ParameterLocation.Header,
-                Description = "JWT Authorization header using the Bearer scheme. Example: \"Authorization: Bearer {token}\""
+                Description = "Enter the JWT access token. Swagger adds the Bearer prefix automatically."
             });
 
             c.AddSecurityRequirement(document =>
@@ -82,8 +87,6 @@ public static class ApiServiceExtensions
               });
         });
 
-        // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-        services.AddOpenApi();
         services.AddEndpointsApiExplorer();
     }
 

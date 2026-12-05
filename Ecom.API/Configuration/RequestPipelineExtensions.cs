@@ -28,16 +28,20 @@ public static class RequestPipelineExtensions
         // Always use AllowSpecificOrigins to ensure CORS headers are sent
         app.UseCors("AllowSpecificOrigins");
 
-        // Security: Swagger only in development
-        if (app.Environment.IsDevelopment())
+        // Swagger is available by default for development and can be explicitly
+        // enabled for a controlled production deployment with Swagger__Enabled=true.
+        var swaggerEnabled = app.Environment.IsDevelopment()
+            || app.Configuration.GetValue<bool>("Swagger:Enabled");
+        if (swaggerEnabled)
         {
-            app.MapOpenApi();
             app.UseSwagger();
             app.UseSwaggerUI(c =>
             {
-                c.SwaggerEndpoint("/swagger/v1/swagger.json", "Ecom Badder API v2");
+                c.SwaggerEndpoint("/swagger/v1/swagger.json", "Aljawhara Plus API v1");
                 c.RoutePrefix = "swagger";
-                c.DocumentTitle = "Ecom API - Development";
+                c.DocumentTitle = "Aljawhara Plus API";
+                c.DisplayRequestDuration();
+                c.EnablePersistAuthorization();
             });
         }
 
