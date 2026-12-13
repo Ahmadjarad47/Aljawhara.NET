@@ -13,6 +13,8 @@ public sealed class TelegramOrderNotificationProcessor(
     ILogger<TelegramOrderNotificationProcessor> logger)
 {
     public const string OutboxType = "PaidOrderTelegram";
+    public const string NewOrderOutboxType = "NewOrderTelegram";
+    private static readonly string[] HandledTypes = [OutboxType, NewOrderOutboxType];
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromMinutes(3);
 
     public async Task<int> ProcessBatchAsync(string workerId, int batchSize,
@@ -22,7 +24,7 @@ public sealed class TelegramOrderNotificationProcessor(
 
         var now = DateTime.UtcNow;
         var ids = await db.OutboxMessages.AsNoTracking()
-            .Where(m => m.Type == OutboxType &&
+            .Where(m => HandledTypes.Contains(m.Type) &&
                         (m.Status == OutboxStatus.Pending ||
                          (m.Status == OutboxStatus.Processing && m.LeaseUntilUtc < now)) &&
                         m.NextAttemptAtUtc <= now)
@@ -35,7 +37,7 @@ public sealed class TelegramOrderNotificationProcessor(
         foreach (var id in ids)
         {
             var claimed = await db.OutboxMessages
-                .Where(m => m.Id == id && m.Type == OutboxType &&
+                .Where(m => m.Id == id && HandledTypes.Contains(m.Type) &&
                             (m.Status == OutboxStatus.Pending ||
                              (m.Status == OutboxStatus.Processing && m.LeaseUntilUtc < now)))
                 .ExecuteUpdateAsync(s => s
@@ -51,7 +53,10 @@ public sealed class TelegramOrderNotificationProcessor(
             {
                 if (!int.TryParse(message.Payload, out var orderId) || orderId <= 0)
                     throw new TelegramDeliveryException(0, false, null);
-                await sender.SendPaidOrderAsync(orderId, cancellationToken);
+                if (message.Type == NewOrderOutboxType)
+                    await sender.SendNewOrderAsync(orderId, cancellationToken);
+                else
+                    await sender.SendPaidOrderAsync(orderId, cancellationToken);
                 await db.OutboxMessages.Where(m => m.Id == id && m.LeaseOwner == workerId)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(m => m.Status, OutboxStatus.Processed)

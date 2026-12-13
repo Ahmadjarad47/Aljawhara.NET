@@ -36,6 +36,7 @@ public sealed class PaymentOrchestrationService(
         var now = DateTime.UtcNow;
         var ids = await db.OutboxMessages.AsNoTracking()
             .Where(m => m.Type != TelegramOrderNotificationProcessor.OutboxType &&
+                m.Type != TelegramOrderNotificationProcessor.NewOrderOutboxType &&
                 (m.Status == OutboxStatus.Pending || (m.Status == OutboxStatus.Processing && m.LeaseUntilUtc < now)) && m.NextAttemptAtUtc <= now)
             .OrderBy(m => m.Id).Select(m => m.Id).Take(Math.Clamp(batchSize, 1, 100)).ToListAsync(cancellationToken);
         var processed = 0;

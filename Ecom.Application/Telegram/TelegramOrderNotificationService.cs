@@ -98,9 +98,47 @@ public sealed class TelegramOrderNotificationService(
         var safeOrderNumber = string.Concat(orderNumber.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
         form.Add(document, "document", $"invoice-{safeOrderNumber}.pdf");
 
+        await PostAsync(settings, "sendDocument", form, cancellationToken);
+    }
+
+    public async Task SendNewOrderAsync(int orderId, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        if (!settings.Enabled) return;
+
+        var order = await db.Orders.AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.ShippingAddress)
+            .SingleAsync(o => o.Id == orderId, cancellationToken);
+        var paymentMethod = await db.Transactions.AsNoTracking()
+            .Where(t => t.OrderId == orderId)
+            .OrderBy(t => t.Id)
+            .Select(t => (PaymentMethod?)t.PaymentMethod)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var text = BuildNewOrderText(order.OrderNumber, order.Total, paymentMethod,
+            order.ShippingAddress.FullName, order.ShippingAddress.PhoneNumber,
+            FormatAddress(order.ShippingAddress), order.Items.Sum(i => i.Quantity),
+            order.CreatedAt, settings.TimeZoneId);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(settings.ChatId, Encoding.UTF8), "chat_id");
+        form.Add(new StringContent(text, Encoding.UTF8), "text");
+        if (settings.MessageThreadId is not null)
+            form.Add(new StringContent(settings.MessageThreadId.Value.ToString(CultureInfo.InvariantCulture)), "message_thread_id");
+        if (settings.ProtectContent)
+            form.Add(new StringContent("true"), "protect_content");
+
+        await PostAsync(settings, "sendMessage", form, cancellationToken);
+        logger.LogInformation("Telegram new-order notification sent for OrderId={OrderId}.", orderId);
+    }
+
+    private async Task PostAsync(TelegramOptions settings, string method, MultipartFormDataContent form,
+        CancellationToken cancellationToken)
+    {
         // A bot token contains ':'. Prefixing the relative path with "./" prevents
         // Uri from interpreting the token prefix as a custom URI scheme.
-        var endpoint = new Uri(client.BaseAddress!, $"./bot{settings.BotToken}/sendDocument");
+        var endpoint = new Uri(client.BaseAddress!, $"./bot{settings.BotToken}/{method}");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = form
@@ -159,6 +197,25 @@ public sealed class TelegramOrderNotificationService(
 
         var caption = builder.ToString();
         return caption.Length <= CaptionLimit ? caption : caption[..(CaptionLimit - 3)] + "...";
+    }
+
+    internal static string BuildNewOrderText(string orderNumber, decimal total, PaymentMethod? paymentMethod,
+        string customerName, string phone, string address, int itemCount, DateTime createdAtUtc, string timeZoneId)
+    {
+        var createdAt = ConvertTime(createdAtUtc, timeZoneId);
+        var builder = new StringBuilder()
+            .AppendLine("🆕 طلب جديد (بانتظار الدفع)")
+            .AppendLine($"رقم الطلب: {orderNumber}")
+            .AppendLine($"المبلغ: {total.ToString("0.000", CultureInfo.InvariantCulture)} د.ك");
+        if (paymentMethod is not null)
+            builder.AppendLine($"طريقة الدفع: {PaymentMethodName(paymentMethod.Value)}");
+        builder
+            .AppendLine($"العميل: {customerName}")
+            .AppendLine($"الهاتف: {phone}")
+            .AppendLine($"العنوان: {address}")
+            .AppendLine($"عدد القطع: {itemCount}")
+            .Append($"وقت الطلب: {createdAt:yyyy-MM-dd HH:mm}");
+        return builder.ToString();
     }
 
     private static string FormatAddress(Ecom.Domain.Entity.ShippingAddress address)

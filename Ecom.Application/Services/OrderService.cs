@@ -240,6 +240,16 @@ namespace Ecom.Application.Services
                             Type = "OrderCreatedEmail", DeduplicationKey = $"order:{order.Id}:created-email",
                             Payload = JsonSerializer.Serialize(new { OrderId = order.Id }), NextAttemptAtUtc = DateTime.UtcNow
                         });
+                        if (_configuration?.GetValue<bool>("Telegram:Enabled") == true)
+                        {
+                            ecomDb.OutboxMessages.Add(new OutboxMessage
+                            {
+                                Type = Ecom.Application.Telegram.TelegramOrderNotificationProcessor.NewOrderOutboxType,
+                                DeduplicationKey = $"telegram:order:{order.Id}:created",
+                                Payload = order.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                NextAttemptAtUtc = DateTime.UtcNow
+                            });
+                        }
                         await _unitOfWork.SaveChangesAsync();
                         await _unitOfWork.CommitTransactionAsync();
 
