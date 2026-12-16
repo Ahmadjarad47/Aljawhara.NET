@@ -216,30 +216,7 @@ namespace Ecom.Application.Services
                 }
             }
 
-            // Handle Variants update
-            existingProduct.Variants.Clear();
-            if (productDto.Variants != null && productDto.Variants.Count > 0)
-            {
-                foreach (var variantDto in productDto.Variants)
-                {
-                    var variant = _mapper.Map<ProductVariant>(variantDto);
-                    // Reset values to avoid double-mapping from AutoMapper
-                    variant.Values = new List<ProductVariantValue>();
-                    variant.ProductId = existingProduct.Id;
-                    
-                    if (variantDto.Values != null && variantDto.Values.Count > 0)
-                    {
-                        foreach (var valueDto in variantDto.Values)
-                        {
-                            var value = _mapper.Map<ProductVariantValue>(valueDto);
-                            value.ProductVariantId = variant.Id;
-                            variant.Values.Add(value);
-                        }
-                    }
-                    
-                    existingProduct.Variants.Add(variant);
-                }
-            }
+            SyncVariants(existingProduct, productDto.Variants);
 
             _unitOfWork.Products.Update(existingProduct);
             await _unitOfWork.SaveChangesAsync();
@@ -291,30 +268,7 @@ namespace Ecom.Application.Services
                 }
             }
 
-            // Handle Variants update
-            existingProduct.Variants.Clear();
-            if (productDto.Variants != null && productDto.Variants.Count > 0)
-            {
-                foreach (var variantDto in productDto.Variants)
-                {
-                    var variant = _mapper.Map<ProductVariant>(variantDto);
-                    // Reset values to avoid double-mapping from AutoMapper
-                    variant.Values = new List<ProductVariantValue>();
-                    variant.ProductId = existingProduct.Id;
-                    
-                    if (variantDto.Values != null && variantDto.Values.Count > 0)
-                    {
-                        foreach (var valueDto in variantDto.Values)
-                        {
-                            var value = _mapper.Map<ProductVariantValue>(valueDto);
-                            value.ProductVariantId = variant.Id;
-                            variant.Values.Add(value);
-                        }
-                    }
-                    
-                    existingProduct.Variants.Add(variant);
-                }
-            }
+            SyncVariants(existingProduct, productDto.Variants);
 
             _unitOfWork.Products.Update(existingProduct);
             await _unitOfWork.SaveChangesAsync();
@@ -324,6 +278,56 @@ namespace Ecom.Application.Services
 
             var updatedProduct = await _unitOfWork.Products.GetProductWithDetailsAsync(productDto.Id);
             return _mapper.Map<ProductDto>(updatedProduct);
+        }
+
+        // Saves option groups and values in place by id, so saved carts and orders that refer to them keep
+        // resolving. A null id, or one that is not among this product's loaded groups/values (another
+        // product's, a deleted one, a repeat), is added as a new row. An existing one that is not sent is
+        // removed from its collection, which deletes it through the required FK's cascade.
+        private static void SyncVariants(Product existing, IReadOnlyList<ProductVariantUpdateDto>? dtos)
+        {
+            var unmatchedGroups = existing.Variants.ToList();
+            foreach (var dto in dtos ?? [])
+            {
+                var group = unmatchedGroups.FirstOrDefault(v => dto.Id is int id && v.Id == id);
+                if (group is null)
+                {
+                    group = new ProductVariant { ProductId = existing.Id };
+                    existing.Variants.Add(group);
+                }
+                else
+                {
+                    unmatchedGroups.Remove(group);
+                }
+
+                group.Name = dto.Name;
+                group.NameAr = dto.NameAr;
+
+                var unmatchedValues = group.Values.ToList();
+                foreach (var valueDto in dto.Values ?? [])
+                {
+                    var value = unmatchedValues.FirstOrDefault(v => valueDto.Id is int id && v.Id == id);
+                    if (value is null)
+                    {
+                        value = new ProductVariantValue();
+                        group.Values.Add(value);
+                    }
+                    else
+                    {
+                        unmatchedValues.Remove(value);
+                    }
+
+                    value.Value = valueDto.Value;
+                    value.ValueAr = valueDto.ValueAr;
+                    value.Price = valueDto.Price;
+                }
+
+                foreach (var dropped in unmatchedValues)
+                    group.Values.Remove(dropped);
+            }
+
+            foreach (var dropped in unmatchedGroups)
+                existing.Variants.Remove(dropped);
         }
 
         private async Task DeleteUnreferencedProductImagesAsync(Guid owner, IEnumerable<string> removedUrls)

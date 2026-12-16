@@ -88,6 +88,10 @@ public sealed class OrderTestBed : IAsyncDisposable
         return new OrderService(uow, mapper, new CouponService(uow, mapper), products, transactions, new ShippingService(db), TestConfiguration);
     }
 
+    // Same constructor arguments as in NewOrderService: UpdateProductAsync touches neither catalog images nor users.
+    public ProductService NewProductService(EcomDbContext db) =>
+        new(new UnitOfWork(db, new MemoryCache(new MemoryCacheOptions())), TestMapper.Create(), null!, null!);
+
     public static OrderCreateDto CodOrder(params OrderItemCreateDto[] items) => new()
     {
         Items = [.. items],
