@@ -284,6 +284,7 @@ namespace Ecom.Application.Services
         // resolving. A null id, or one that is not among this product's loaded groups/values (another
         // product's, a deleted one, a repeat), is added as a new row. An existing one that is not sent is
         // removed from its collection, which deletes it through the required FK's cascade.
+        // Values are matched only within their own group: a value id sent under another group is added as new.
         private static void SyncVariants(Product existing, IReadOnlyList<ProductVariantUpdateDto>? dtos)
         {
             var unmatchedGroups = existing.Variants.ToList();

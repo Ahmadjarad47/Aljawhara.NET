@@ -78,8 +78,12 @@ namespace Ecom.Application.Mappings
             CreateMap<ProductVariantValue, ProductVariantValueDto>();
             CreateMap<ProductVariantCreateDto, ProductVariant>();
             CreateMap<ProductVariantValueCreateDto, ProductVariantValue>();
-            CreateMap<ProductVariantUpdateDto, ProductVariant>();
-            CreateMap<ProductVariantValueUpdateDto, ProductVariantValue>();
+            // Still reached through the ProductUpdateDto -> Product map. Never copy a client-sent id:
+            // ProductService.SyncVariants is the only place that matches ids, and only to this product's rows.
+            CreateMap<ProductVariantUpdateDto, ProductVariant>()
+                .ForMember(d => d.Id, o => o.Ignore());
+            CreateMap<ProductVariantValueUpdateDto, ProductVariantValue>()
+                .ForMember(d => d.Id, o => o.Ignore());
 
             CreateMap<Rating, RatingDto>()
                 .ForMember(dest => dest.ProductTitle, opt => opt.MapFrom(src => src.Product != null ? src.Product.Title : string.Empty))

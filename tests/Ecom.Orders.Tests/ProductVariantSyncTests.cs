@@ -75,6 +75,36 @@ public class ProductVariantSyncTests
     }
 
     [Fact]
+    public async Task Dropping_a_group_deletes_it_and_its_values_and_keeps_the_other_group()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await bed.AddProductAsync(2.000m, 10,
+            ("اللون", [("احمر", 2.000m), ("اسود", 2.500m)]),
+            ("المقاس", [("صغير", 2.000m), ("كبير", 3.000m)]));
+        var (colour, size) = (product.Variants[0], product.Variants[1]);
+
+        await using (var db = bed.NewContext())
+            await bed.NewProductService(db).UpdateProductAsync(UpdateOf(product, new ProductVariantUpdateDto
+            {
+                Id = colour.Id,
+                Name = colour.Name,
+                NameAr = colour.NameAr,
+                Values = [Value(colour.Values[0].Id, "احمر", 2.000m), Value(colour.Values[1].Id, "اسود", 2.500m)]
+            }));
+
+        await using var check = bed.NewContext();
+        Assert.False(await check.ProductVariants.IgnoreQueryFilters().AnyAsync(v => v.Id == size.Id, Ct));
+        var droppedValueIds = size.Values.Select(v => v.Id).ToList();
+        Assert.False(await check.ProductVariantValues.IgnoreQueryFilters()
+            .AnyAsync(v => droppedValueIds.Contains(v.Id) || v.ProductVariantId == size.Id, Ct));
+
+        var kept = Assert.Single(await check.ProductVariants.Include(v => v.Values)
+            .Where(v => v.ProductId == product.Id).ToListAsync(Ct));
+        Assert.Equal(colour.Id, kept.Id);
+        Assert.Equal(colour.Values.Select(v => v.Id).Order(), kept.Values.Select(v => v.Id).Order());
+    }
+
+    [Fact]
     public async Task Id_of_another_products_option_is_added_as_new_and_other_product_untouched()
     {
         await using var bed = await OrderTestBed.CreateAsync();
