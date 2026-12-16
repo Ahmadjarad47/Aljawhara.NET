@@ -16,5 +16,9 @@ namespace Ecom.Domain.Entity
         public decimal Price { get; set; }
         public int Quantity { get; set; }
 
+        // Snapshot of the chosen options when the order was placed, e.g. "اللون: احمر"; "" without options.
+        public string OptionsText { get; set; } = string.Empty;
+        // "{variantId}:{valueId}" joined with "|", ordered by variantId; "" without options.
+        public string OptionValueIds { get; set; } = string.Empty;
     }
 }

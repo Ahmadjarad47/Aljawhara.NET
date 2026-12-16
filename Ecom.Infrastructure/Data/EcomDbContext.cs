@@ -241,6 +241,8 @@ namespace Ecom.Infrastructure.Data
                 entity.HasKey(e => e.Id);
                 entity.Property(e => e.Name).IsRequired().HasMaxLength(200);
                 entity.Property(e => e.Image).HasMaxLength(500);
+                entity.Property(e => e.OptionsText).IsRequired().HasMaxLength(500);
+                entity.Property(e => e.OptionValueIds).IsRequired().HasMaxLength(500);
                 entity.Property(e => e.Price).HasColumnType("decimal(18,3)");
                 entity.ToTable(table => table.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0"));
                 entity.HasOne(e => e.Order)

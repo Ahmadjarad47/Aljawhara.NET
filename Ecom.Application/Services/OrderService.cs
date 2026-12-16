@@ -140,19 +140,35 @@ namespace Ecom.Application.Services
                         }
 
                         decimal subtotal = 0m;
-                        var orderItems = new List<OrderItem>();
-                        var normalizedItems = orderDto.Items.GroupBy(i => i.ProductId)
-                            .Select(g => new { ProductId = g.Key, Quantity = checked(g.Sum(i => i.Quantity)) })
-                            .OrderBy(i => i.ProductId).ToList();
-                        foreach (var requested in normalizedItems)
+                        // One entry per product: stock and the reservation are taken once on the summed quantity,
+                        // while its order lines are one per distinct (resolved) option choice.
+                        var productLines = new List<(int ProductId, string Title, int Quantity, List<OrderItem> Items)>();
+                        foreach (var requestedLines in orderDto.Items.GroupBy(i => i.ProductId).OrderBy(g => g.Key))
                         {
-                            var product = await _unitOfWork.Products.GetByIdAsync(requested.ProductId);
+                            var product = await ecomDb.Products.AsNoTracking()
+                                .Include(p => p.Variants.Where(v => !v.IsDeleted)).ThenInclude(v => v.Values.Where(x => !x.IsDeleted))
+                                .SingleOrDefaultAsync(p => p.Id == requestedLines.Key);
                             if (product == null || product.IsDeleted)
-                                throw new ArgumentException($"Product '{requested.ProductId}' not found.");
-                            if (!product.IsInStock || product.TotalInStock < requested.Quantity)
+                                throw new ArgumentException($"Product '{requestedLines.Key}' not found.");
+                            var items = new List<OrderItem>();
+                            foreach (var choice in requestedLines
+                                .Select(i => (Line: OrderLineOptions.Resolve(product, i.SelectedVariants), i.Quantity))
+                                .GroupBy(r => r.Line.OptionValueIds, StringComparer.Ordinal)
+                                .OrderBy(g => g.Key, StringComparer.Ordinal))
+                            {
+                                var line = choice.First().Line;
+                                var lineQuantity = checked(choice.Sum(r => r.Quantity));
+                                subtotal += line.Price * lineQuantity;
+                                items.Add(new OrderItem
+                                {
+                                    ProductId = product.Id, Name = product.Title, Price = KwdMoney.Round(line.Price), Quantity = lineQuantity,
+                                    OptionsText = line.OptionsText, OptionValueIds = line.OptionValueIds
+                                });
+                            }
+                            var quantity = checked(items.Sum(i => i.Quantity));
+                            if (!product.IsInStock || product.TotalInStock < quantity)
                                 throw new ArgumentException($"Insufficient stock for '{product.Title}'.");
-                            subtotal += product.newPrice * requested.Quantity;
-                            orderItems.Add(new OrderItem { ProductId = product.Id, Name = product.Title, Price = KwdMoney.Round(product.newPrice), Quantity = requested.Quantity });
+                            productLines.Add((product.Id, product.Title, quantity, items));
                         }
                         order.Subtotal = KwdMoney.Round(subtotal);
 
@@ -172,26 +188,29 @@ namespace Ecom.Application.Services
 
                         await _unitOfWork.Orders.AddAsync(order);
                         await _unitOfWork.SaveChangesAsync();
-                        foreach (var item in orderItems)
+                        foreach (var productLine in productLines)
                         {
-                            item.OrderId = order.Id;
                             // Losing the race for the last unit is a stock outcome, not a server
                             // fault: report it like the pre-check above instead of a gateway error.
-                            if (!await _productService.ReduceProductStockAsync(item.ProductId, item.Quantity))
-                                throw new ArgumentException($"Insufficient stock for '{item.Name}'.");
+                            if (!await _productService.ReduceProductStockAsync(productLine.ProductId, productLine.Quantity))
+                                throw new ArgumentException($"Insufficient stock for '{productLine.Title}'.");
                             // The stock write holds the product row lock. Snapshot the current image
                             // here so concurrent catalog edits cannot leave a new order referencing a removed object.
-                            var images = await ecomDb.Products.Where(p => p.Id == item.ProductId)
+                            var images = await ecomDb.Products.Where(p => p.Id == productLine.ProductId)
                                 .Select(p => p.Images).SingleAsync();
-                            item.Image = images.FirstOrDefault() ?? "";
-                            await _unitOfWork.OrderItems.AddAsync(item);
                             ecomDb.InventoryReservations.Add(new InventoryReservation
                             {
-                                OrderId = order.Id, ProductId = item.ProductId, Quantity = item.Quantity,
+                                OrderId = order.Id, ProductId = productLine.ProductId, Quantity = productLine.Quantity,
                                 Status = orderDto.PaymentMethod == PaymentMethod.Cod ? ReservationStatus.Confirmed : ReservationStatus.Active,
                                 ExpiresAtUtc = order.ReservationExpiresAtUtc.Value,
                                 ConfirmedAtUtc = orderDto.PaymentMethod == PaymentMethod.Cod ? DateTime.UtcNow : null
                             });
+                            foreach (var item in productLine.Items)
+                            {
+                                item.OrderId = order.Id;
+                                item.Image = images.FirstOrDefault() ?? "";
+                                await _unitOfWork.OrderItems.AddAsync(item);
+                            }
                         }
 
                         if (order.CouponId.HasValue)
@@ -698,12 +717,20 @@ namespace Ecom.Application.Services
                 User = userId ?? "guest",
                 Method = (int)dto.PaymentMethod,
                 Coupon = dto.CouponCode?.Trim().ToUpperInvariant(),
-                Items = dto.Items.GroupBy(i => i.ProductId).Select(g => new { ProductId = g.Key, Quantity = g.Sum(i => i.Quantity) }).OrderBy(i => i.ProductId),
+                // Options is the raw, unfiltered choice as sent ("k:v" sorted by key, joined with "|"):
+                // the hash is taken before products load, so ignored or invalid keys are still part of it.
+                Items = dto.Items.GroupBy(i => (i.ProductId, Options: RawOptionsKey(i.SelectedVariants)))
+                    .Select(g => new { g.Key.ProductId, g.Key.Options, Quantity = g.Sum(i => i.Quantity) })
+                    .OrderBy(i => i.ProductId).ThenBy(i => i.Options, StringComparer.Ordinal),
                 Shipping = dto.ShippingAddress
             };
             var canonicalJson = JsonSerializer.Serialize(canonical);
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalJson)));
         }
+
+        private static string RawOptionsKey(Dictionary<int, int>? choices) =>
+            choices == null ? "" : string.Join("|", choices.OrderBy(c => c.Key).Select(c =>
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{c.Key}:{c.Value}")));
 
         private string DeriveGuestAccessToken(string idempotencyKey, string nonce)
         {
