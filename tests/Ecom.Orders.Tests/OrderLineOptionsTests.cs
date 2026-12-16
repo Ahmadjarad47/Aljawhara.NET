@@ -81,7 +81,7 @@ public class OrderLineOptionsTests
     }
 
     [Fact]
-    public void Unknown_group_throws()
+    public void Unknown_group_on_product_with_real_group_is_rejected()
     {
         var product = NewProduct(7, 1m, Group(5, "القياس", Value(50, "صغير", 2m), Value(51, "كبير", 3m)));
 
@@ -89,6 +89,65 @@ public class OrderLineOptionsTests
             OrderLineOptions.Resolve(product, new Dictionary<int, int> { [999] = 50 }));
 
         Assert.Equal(7, error.ProductId);
+    }
+
+    [Fact]
+    public void Unknown_group_on_product_without_real_groups_is_dropped()
+    {
+        // Only a single-value group: the product has no real option, so a stale or foreign key is dropped.
+        var withSingleValueGroup = NewProduct(7, 6.750m, Group(10, ".", Value(100, ".", 1m)));
+        var withoutGroups = NewProduct(8, 1.250m);
+
+        var line = OrderLineOptions.Resolve(withSingleValueGroup, new Dictionary<int, int> { [999] = 50 });
+        var plain = OrderLineOptions.Resolve(withoutGroups, new Dictionary<int, int> { [5] = 50 });
+
+        Assert.Equal((6.750m, "", ""), (line.Price, line.OptionsText, line.OptionValueIds));
+        Assert.Equal((1.250m, "", ""), (plain.Price, plain.OptionsText, plain.OptionValueIds));
+        Assert.Empty(line.Choices);
+    }
+
+    [Fact]
+    public void Zero_priced_option_value_falls_back_to_product_price()
+    {
+        var product = NewProduct(1, 4.500m,
+            Group(5, "القياس", Value(50, "صغير", 0m), Value(51, "كبير", -1m), Value(52, "وسط", 3m)));
+
+        var zero = OrderLineOptions.Resolve(product, new Dictionary<int, int> { [5] = 50 });
+        var negative = OrderLineOptions.Resolve(product, new Dictionary<int, int> { [5] = 51 });
+
+        Assert.Equal(4.500m, zero.Price);
+        Assert.Equal("القياس: صغير", zero.OptionsText);
+        Assert.Equal("5:50", zero.OptionValueIds);
+        Assert.Equal(4.500m, negative.Price);
+    }
+
+    [Fact]
+    public void Long_option_text_is_cut_to_column_length()
+    {
+        var longName = new string('ق', 300);
+        var longValue = new string('ك', 300);
+        var product = NewProduct(1, 1m, Group(5, longName, Value(50, longValue, 2m), Value(51, "كبير", 3m)));
+
+        var line = OrderLineOptions.Resolve(product, new Dictionary<int, int> { [5] = 50 });
+
+        Assert.Equal(500, line.OptionsText.Length);
+        Assert.StartsWith($"{longName}: ", line.OptionsText);
+        Assert.Equal(2m, line.Price);
+    }
+
+    [Fact]
+    public void Long_option_ids_are_cut_to_column_length()
+    {
+        // 60 real groups give an id snapshot far over 500 characters.
+        var groups = Enumerable.Range(1, 60)
+            .Select(g => Group(100_000 + g, "م", Value(1_000_000 + g * 2, "ا", 1m), Value(1_000_001 + g * 2, "ب", 2m)))
+            .ToArray();
+        var product = NewProduct(1, 1m, groups);
+
+        var line = OrderLineOptions.Resolve(product, groups.ToDictionary(g => g.Id, g => g.Values[0].Id));
+
+        Assert.Equal(500, line.OptionValueIds.Length);
+        Assert.True(line.OptionsText.Length <= 500);
     }
 
     [Fact]

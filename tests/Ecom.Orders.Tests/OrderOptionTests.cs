@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ecom.Application.DTOs.Order;
 using Ecom.Application.Payments;
@@ -183,6 +185,32 @@ public class OrderOptionTests
 
         Assert.NotNull(dto?.SelectedVariants);
         Assert.Equal(79, dto.SelectedVariants[62]);
+    }
+
+    [Fact]
+    public void Request_hash_without_choices_matches_pre_options_hash()
+    {
+        var dto = OrderTestBed.CodOrder(
+            new OrderItemCreateDto { ProductId = 7, Quantity = 2 },
+            new OrderItemCreateDto { ProductId = 3, Quantity = 1, SelectedVariants = [] },
+            new OrderItemCreateDto { ProductId = 7, Quantity = 1 });
+        dto.CouponCode = " save10 ";
+
+        // The canonical form exactly as the server built it before option choices existed.
+        var preOptions = new
+        {
+            User = "user-1",
+            Method = (int)dto.PaymentMethod,
+            Coupon = dto.CouponCode?.Trim().ToUpperInvariant(),
+            Items = dto.Items.GroupBy(i => i.ProductId).Select(g => new { ProductId = g.Key, Quantity = g.Sum(i => i.Quantity) }).OrderBy(i => i.ProductId),
+            Shipping = dto.ShippingAddress
+        };
+        var expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(preOptions))));
+
+        Assert.Equal(expected, OrderService.ComputeCheckoutRequestHash(dto, "user-1"));
+
+        dto.Items[0].SelectedVariants = new Dictionary<int, int> { [62] = 79 };
+        Assert.NotEqual(expected, OrderService.ComputeCheckoutRequestHash(dto, "user-1"));
     }
 
     [Fact]

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ecom.CheckoutAudit.Tests" />
+    <InternalsVisibleTo Include="Ecom.Orders.Tests" />
   </ItemGroup>
 
 </Project>

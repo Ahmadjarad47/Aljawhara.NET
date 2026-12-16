@@ -146,7 +146,8 @@ namespace Ecom.Application.Services
                         foreach (var requestedLines in orderDto.Items.GroupBy(i => i.ProductId).OrderBy(g => g.Key))
                         {
                             // Deleted groups and values are loaded too (query filters off) so Resolve can tell a
-                            // deleted group of this product (choice dropped) from a foreign or unknown one (rejected).
+                            // soft-deleted group of this product (choice dropped) from a key that is not one of its
+                            // groups at all (rejected only when the product has a real option group, else dropped).
                             // A deleted product is still rejected by the IsDeleted check below.
                             var product = await ecomDb.Products.AsNoTracking().IgnoreQueryFilters()
                                 .Include(p => p.Variants).ThenInclude(v => v.Values)
@@ -713,18 +714,24 @@ namespace Ecom.Application.Services
             return result;
         }
 
-        private static string ComputeCheckoutRequestHash(OrderCreateDto dto, string? userId)
+        internal static string ComputeCheckoutRequestHash(OrderCreateDto dto, string? userId)
         {
             var canonical = new
             {
                 User = userId ?? "guest",
                 Method = (int)dto.PaymentMethod,
                 Coupon = dto.CouponCode?.Trim().ToUpperInvariant(),
-                // Options is the raw, unfiltered choice as sent ("k:v" sorted by key, joined with "|"):
+                // A request with no choices keeps the exact pre-options shape { ProductId, Quantity }, so a
+                // checkout committed before options existed and retried with the same key still matches.
+                // Otherwise Options is the raw, unfiltered choice as sent ("k:v" sorted by key, joined with "|"):
                 // the hash is taken before products load, so ignored or invalid keys are still part of it.
-                Items = dto.Items.GroupBy(i => (i.ProductId, Options: RawOptionsKey(i.SelectedVariants)))
-                    .Select(g => new { g.Key.ProductId, g.Key.Options, Quantity = g.Sum(i => i.Quantity) })
-                    .OrderBy(i => i.ProductId).ThenBy(i => i.Options, StringComparer.Ordinal),
+                Items = dto.Items.Any(i => i.SelectedVariants is { Count: > 0 })
+                    ? (object)dto.Items.GroupBy(i => (i.ProductId, Options: RawOptionsKey(i.SelectedVariants)))
+                        .Select(g => new { g.Key.ProductId, g.Key.Options, Quantity = g.Sum(i => i.Quantity) })
+                        .OrderBy(i => i.ProductId).ThenBy(i => i.Options, StringComparer.Ordinal)
+                    : dto.Items.GroupBy(i => i.ProductId)
+                        .Select(g => new { ProductId = g.Key, Quantity = g.Sum(i => i.Quantity) })
+                        .OrderBy(i => i.ProductId),
                 Shipping = dto.ShippingAddress
             };
             var canonicalJson = JsonSerializer.Serialize(canonical);
