@@ -118,6 +118,26 @@ public class OrderOptionTests
     }
 
     [Fact]
+    public async Task Choice_for_deleted_group_of_same_product_is_ignored()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await bed.AddProductAsync(1.500m, 10, ("القياس", [("صغير", 2.000m), ("كبير", 3.000m)]));
+        var sizes = product.Variants[0];
+        await using (var db = bed.NewContext())
+            await db.Set<ProductVariant>().Where(v => v.Id == sizes.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsDeleted, true), Ct);
+
+        await using (var db = bed.NewContext())
+            await bed.NewOrderService(db).CreateOrderAsync(OrderTestBed.CodOrder(Line(product, 1, (sizes, 1))));
+
+        await using var check = bed.NewContext();
+        var item = await check.OrderItems.SingleAsync(Ct);
+        Assert.Equal(1.500m, item.Price);
+        Assert.Equal("", item.OptionsText);
+        Assert.Equal("", item.OptionValueIds);
+    }
+
+    [Fact]
     public async Task Stock_is_checked_on_the_product_total()
     {
         await using var bed = await OrderTestBed.CreateAsync();

@@ -145,8 +145,11 @@ namespace Ecom.Application.Services
                         var productLines = new List<(int ProductId, string Title, int Quantity, List<OrderItem> Items)>();
                         foreach (var requestedLines in orderDto.Items.GroupBy(i => i.ProductId).OrderBy(g => g.Key))
                         {
-                            var product = await ecomDb.Products.AsNoTracking()
-                                .Include(p => p.Variants.Where(v => !v.IsDeleted)).ThenInclude(v => v.Values.Where(x => !x.IsDeleted))
+                            // Deleted groups and values are loaded too (query filters off) so Resolve can tell a
+                            // deleted group of this product (choice dropped) from a foreign or unknown one (rejected).
+                            // A deleted product is still rejected by the IsDeleted check below.
+                            var product = await ecomDb.Products.AsNoTracking().IgnoreQueryFilters()
+                                .Include(p => p.Variants).ThenInclude(v => v.Values)
                                 .SingleOrDefaultAsync(p => p.Id == requestedLines.Key);
                             if (product == null || product.IsDeleted)
                                 throw new ArgumentException($"Product '{requestedLines.Key}' not found.");
