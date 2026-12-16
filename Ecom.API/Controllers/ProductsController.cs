@@ -25,7 +25,7 @@ namespace Ecom.API.Controllers
                 [FromQuery] decimal? minPrice = null,
                 [FromQuery] decimal? maxPrice = null,
                 [FromQuery] string? searchTerm = null,
-                [FromQuery] string? sortBy = null, // "newest", "oldest", "highRating", "lowRating", "bestDiscount", "mostRating"
+                [FromQuery] string? sortBy = null, // "newest", "oldest", "highRating", "lowRating", "bestDiscount", "mostRating", "priceAsc", "priceDesc"
                 [FromQuery] bool? inStock = null,
                 [FromQuery] bool? onSale = null,
                 [FromQuery] bool? newArrival = null,

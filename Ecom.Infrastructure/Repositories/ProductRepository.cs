@@ -185,6 +185,9 @@ namespace Ecom.Infrastructure.Repositories
                         .Average() ?? 0),
                 "bestdiscount" => query.OrderByDescending(p =>
                     (p.oldPrice > 0) ? ((p.oldPrice - p.newPrice) / p.oldPrice) : 0),
+                // Id breaks price ties so equal-priced products keep a fixed order across pages.
+                "priceasc" => query.OrderBy(p => p.newPrice).ThenByDescending(p => p.Id),
+                "pricedesc" => query.OrderByDescending(p => p.newPrice).ThenByDescending(p => p.Id),
                 _ => query.OrderByDescending(p => p.Id)
             };
 
