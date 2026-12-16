@@ -53,7 +53,7 @@ public sealed class SadadInvoiceGateway(
 
         var items = order.Items.Select(i => new Dictionary<string, object>
         {
-            ["name"] = i.Name, ["quantity"] = i.Quantity, ["amount"] = KwdMoney.Round(i.Price)
+            ["name"] = OrderLineOptions.DisplayName(i.Name, i.OptionsText), ["quantity"] = i.Quantity, ["amount"] = KwdMoney.Round(i.Price)
         }).ToList();
         if (order.Shipping > 0) items.Add(new() { ["name"] = "Shipping", ["quantity"] = 1, ["amount"] = KwdMoney.Round(order.Shipping) });
         if (order.Tax > 0) items.Add(new() { ["name"] = "Tax", ["quantity"] = 1, ["amount"] = KwdMoney.Round(order.Tax) });

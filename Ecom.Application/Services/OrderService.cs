@@ -618,9 +618,9 @@ namespace Ecom.Application.Services
                 if (sourceItem == null)
                     continue;
 
-                item.Name = !string.IsNullOrWhiteSpace(sourceItem.Product?.TitleAr)
-                    ? sourceItem.Product.TitleAr
-                    : sourceItem.Name;
+                item.Name = OrderLineOptions.DisplayName(
+                    !string.IsNullOrWhiteSpace(sourceItem.Product?.TitleAr) ? sourceItem.Product.TitleAr : sourceItem.Name,
+                    sourceItem.OptionsText);
             }
             
             var invoicePaymentDto = new InvoicePaymentDto

@@ -3,6 +3,7 @@ using Ecom.Application.DTOs.Order;
 using Ecom.Application.Payments;
 using Ecom.Application.Services;
 using Ecom.Domain.Entity;
+using Ecom.Infrastructure.Data;
 
 namespace Ecom.Orders.Tests;
 
@@ -207,5 +208,109 @@ public class OrderOptionTests
         await using var check = bed.NewContext();
         Assert.Equal(1, await check.Orders.CountAsync(Ct));
         Assert.Equal("اللون: احمر", (await check.OrderItems.SingleAsync(Ct)).OptionsText);
+    }
+
+    [Fact]
+    public async Task Deleted_value_in_real_group_is_rejected()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await bed.AddProductAsync(1.000m, 10, ("اللون", [("احمر", 2.000m), ("اسود", 2.500m), ("ابيض", 3.000m)]));
+        var colours = product.Variants[0];
+        var deletedId = colours.Values[2].Id;
+        await using (var db = bed.NewContext())
+            await db.Set<ProductVariantValue>().Where(v => v.Id == deletedId)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsDeleted, true), Ct);
+
+        await using (var db = bed.NewContext())
+        {
+            var error = await Assert.ThrowsAsync<OrderOptionUnavailableException>(() => bed.NewOrderService(db).CreateOrderAsync(
+                OrderTestBed.CodOrder(Line(product, 1, (colours, 2)))));
+            Assert.Equal(product.Id, error.ProductId);
+        }
+
+        await using var check = bed.NewContext();
+        Assert.Equal(0, await check.Orders.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Two_value_group_with_one_deleted_is_not_real()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await bed.AddProductAsync(1.500m, 10, ("القياس", [("صغير", 2.000m), ("كبير", 3.000m)]));
+        var sizes = product.Variants[0];
+        var deletedId = sizes.Values[0].Id;
+        await using (var db = bed.NewContext())
+            await db.Set<ProductVariantValue>().Where(v => v.Id == deletedId)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.IsDeleted, true), Ct);
+
+        await using (var db = bed.NewContext())
+            await bed.NewOrderService(db).CreateOrderAsync(OrderTestBed.CodOrder(Line(product, 1, (sizes, 1))));
+
+        await using var check = bed.NewContext();
+        var item = await check.OrderItems.SingleAsync(Ct);
+        Assert.Equal(1.500m, item.Price);
+        Assert.Equal("", item.OptionsText);
+    }
+
+    [Fact]
+    public async Task Single_value_group_is_charged_product_price()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await bed.AddProductAsync(6.750m, 10, (".", [(".", 1.000m)]));
+        var dot = product.Variants[0];
+
+        await using (var db = bed.NewContext())
+            await bed.NewOrderService(db).CreateOrderAsync(OrderTestBed.CodOrder(Line(product, 1, (dot, 0))));
+
+        await using var check = bed.NewContext();
+        var item = await check.OrderItems.SingleAsync(Ct);
+        Assert.Equal(6.750m, item.Price);
+        Assert.Equal("", item.OptionsText);
+        Assert.Equal("", item.OptionValueIds);
+    }
+
+    [Fact]
+    public async Task Order_dto_carries_options_text()
+    {
+        await using var bed = await OrderTestBed.CreateAsync();
+        var product = await ColourProductAsync(bed, stock: 10);
+        var colours = product.Variants[0];
+
+        int orderId;
+        await using (var db = bed.NewContext())
+            orderId = (await bed.NewOrderService(db).CreateOrderAsync(OrderTestBed.CodOrder(Line(product, 1, (colours, 0))))).OrderId;
+
+        await using var read = bed.NewContext();
+        var order = await bed.NewOrderService(read).GetOrderByIdAsync(orderId);
+        Assert.NotNull(order);
+        Assert.Equal("اللون: احمر", order.Items[0].OptionsText);
+    }
+
+    [Fact]
+    public async Task Migration_adds_only_the_two_columns()
+    {
+        var connectionString = PostgresTestDatabase.ConnectionString($"EcomMigrate_{Guid.NewGuid():N}");
+        await using var db = new EcomDbContext(new DbContextOptionsBuilder<EcomDbContext>().UseNpgsql(connectionString).Options);
+        try
+        {
+            // MigrateAsync, not EnsureCreated: this is the schema production gets.
+            await db.Database.MigrateAsync(Ct);
+
+            var columns = await db.Database.SqlQueryRaw<string>(
+                    """
+                    select column_name || ':' || data_type || ':' || coalesce(character_maximum_length::text, '') || ':' || is_nullable as "Value"
+                    from information_schema.columns
+                    where table_schema = 'public' and table_name = 'OrderItems' and column_name in ('OptionsText', 'OptionValueIds')
+                    """)
+                .ToListAsync(Ct);
+            Assert.Equal(["OptionValueIds:character varying:500:NO", "OptionsText:character varying:500:NO"],
+                columns.Order(StringComparer.Ordinal));
+            Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
+            Assert.False(db.Database.HasPendingModelChanges());
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(Ct);
+        }
     }
 }

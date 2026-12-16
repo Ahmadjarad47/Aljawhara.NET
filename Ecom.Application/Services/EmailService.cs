@@ -548,7 +548,7 @@ namespace Ecom.Application.Services
 
                 var itemsHtml = string.Join("", order.Items.Select(item => $@"
                     <tr>
-                        <td style='padding: 12px; border: 1px solid #e9ecef; background-color: #ffffff;'>{Html(item.Name)}</td>
+                        <td style='padding: 12px; border: 1px solid #e9ecef; background-color: #ffffff;'>{Html(OrderLineOptions.DisplayName(item.Name, item.OptionsText))}</td>
                         <td style='padding: 12px; border: 1px solid #e9ecef; text-align: center; background-color: #ffffff;'>{item.Quantity}</td>
                         <td style='padding: 12px; border: 1px solid #e9ecef; text-align: right; background-color: #ffffff;'>{item.Price:C}</td>
                         <td style='padding: 12px; border: 1px solid #e9ecef; text-align: right; background-color: #ffffff; font-weight: bold;'>{item.Total:C}</td>
@@ -699,7 +699,7 @@ namespace Ecom.Application.Services
 
                 var address = order.ShippingAddress;
                 var textBody = $"{subject}\n{order.CustomerName} | {statusText}\n{order.CreatedAt:yyyy-MM-dd HH:mm:ss}\n\n" +
-                    string.Join("\n", order.Items.Select(item => $"{item.Name} × {item.Quantity}: {item.Total:C}")) +
+                    string.Join("\n", order.Items.Select(item => $"{OrderLineOptions.DisplayName(item.Name, item.OptionsText)} × {item.Quantity}: {item.Total:C}")) +
                     $"\n\nالمجموع الفرعي: {order.Subtotal:C}\nالكوبون: {order.CouponCode} {order.CouponDiscountAmount:C}" +
                     $"\nالشحن: {order.Shipping:C}\nالضريبة: {order.Tax:C}\nالإجمالي: {order.Total:C}" +
                     $"\n\n{address.FullName}\n{address.Street}\n{address.City} {address.State} {address.PostalCode}\n{address.Country}\n{address.Phone}";

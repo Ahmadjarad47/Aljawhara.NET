@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Ecom.Application.Services;
 using Ecom.Domain.constant;
 using Ecom.Domain.Interfaces;
 using Ecom.Infrastructure.Data;
@@ -61,7 +62,7 @@ public sealed class TelegramOrderNotificationService(
             order.OrderNumber,
             order.ShippingAddress.FullName,
             paidAtUtc,
-            order.Items.Select(i => new InvoiceLine(i.Name, i.Quantity, i.Price)).ToList(),
+            order.Items.Select(i => new InvoiceLine(OrderLineOptions.DisplayName(i.Name, i.OptionsText), i.Quantity, i.Price)).ToList(),
             order.Subtotal,
             order.CouponDiscountAmount ?? 0m,
             order.Shipping,

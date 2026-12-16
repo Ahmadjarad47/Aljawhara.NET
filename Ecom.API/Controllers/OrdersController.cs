@@ -1,5 +1,6 @@
 using Ecom.API.Controllers.Extensions;
 using Ecom.Application.DTOs.Order;
+using Ecom.Application.Services;
 using Ecom.Application.Services.Interfaces;
 using Ecom.Domain.constant;
 using Microsoft.AspNetCore.Authorization;
@@ -93,6 +94,10 @@ namespace Ecom.API.Controllers
             catch (IdempotencyConflictException ex)
             {
                 return Conflict(new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = "Idempotency conflict", Detail = ex.Message });
+            }
+            catch (OrderOptionUnavailableException ex)
+            {
+                return BadRequest(new { code = "OPTION_UNAVAILABLE", productId = ex.ProductId, message = "OPTION_UNAVAILABLE" });
             }
             catch (ArgumentException ex)
             {
