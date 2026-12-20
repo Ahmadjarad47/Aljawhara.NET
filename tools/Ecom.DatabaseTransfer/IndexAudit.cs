@@ -22,10 +22,10 @@ public static class IndexAudit
         foreach(var entity in model.GetEntityTypes())foreach(var index in entity.GetIndexes()) {
             var table=entity.GetTableName()!;var key=table+"."+index.GetDatabaseName();
             if(!actual.TryGetValue(key,out var found)) {
-                var mapped=LegacySchema.NewTables.Contains(table)||index.Properties.All(p=>LegacySchema.NullableAdditions.Contains(table+"."+p.GetColumnName()));
+                var mapped=LegacySchema.NewTables.Contains(table)||index.Properties.All(p=>LegacySchema.NullableAdditions.Contains(table+"."+((IProperty)p).GetColumnName()));
                 Console.WriteLine($"{(mapped ? "MAPPED NEW INDEX" : "ERROR: missing source index")} {key}");
                 if(!mapped)errors.Add(key);
-            } else if(found.Columns!=string.Join(',',index.Properties.Select(p=>p.GetColumnName()))||found.Unique!=index.IsUnique) {
+            } else if(found.Columns!=string.Join(',',index.Properties.Select(p=>((IProperty)p).GetColumnName()))||found.Unique!=index.IsUnique) {
                 Console.WriteLine("ERROR: source index definition differs "+key);errors.Add(key);
             }
         }
@@ -48,7 +48,7 @@ public static class IndexAudit
         var errors=new List<string>();
         foreach(var entity in model.GetEntityTypes())foreach(var index in entity.GetIndexes()) {
             var key=entity.GetTableName()+"."+index.GetDatabaseName();
-            if(!actual.TryGetValue(key,out var found)||found.Columns!=string.Join(',',index.Properties.Select(p=>p.GetColumnName()))||found.Unique!=index.IsUnique) {
+            if(!actual.TryGetValue(key,out var found)||found.Columns!=string.Join(',',index.Properties.Select(p=>((IProperty)p).GetColumnName()))||found.Unique!=index.IsUnique) {
                 errors.Add(key);Console.WriteLine("ERROR: target index differs "+key);
             }
         }

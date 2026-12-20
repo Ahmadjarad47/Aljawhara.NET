@@ -1,3 +1,4 @@
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -17,7 +18,7 @@ public sealed class SmtpTransport : ISmtpTransport
         using var client = new SmtpClient();
         await client.ConnectAsync(host, port, SecureSocketOptions.SslOnConnect, timeout.Token);
         await client.AuthenticateAsync(username, password, timeout.Token);
-        await client.SendAsync(message, timeout.Token);
+        await client.SendAsync(new SendRequest(message), timeout.Token);
         await client.DisconnectAsync(true, timeout.Token);
     }
 }

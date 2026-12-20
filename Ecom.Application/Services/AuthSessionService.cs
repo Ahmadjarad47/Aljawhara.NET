@@ -21,7 +21,7 @@ public sealed class AuthSessionService(EcomDbContext db, IJwtService jwt, IConfi
 
         // Recheck the Identity stamp under a lock: a password reset or block that won the
         // race with login must not permit a new session based on the previous credentials.
-        var written = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var written = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "AuthSessions" ("Id", "UserId", "SecurityStamp", "RefreshTokenHash", "ExpiresAtUtc")
             SELECT {sessionId}, u."Id", u."SecurityStamp", {hash}, {expires}
             FROM "AspNetUsers" u

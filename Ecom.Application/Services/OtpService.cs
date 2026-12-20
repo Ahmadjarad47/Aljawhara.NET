@@ -21,7 +21,7 @@ public sealed class OtpService(EcomDbContext db, IConfiguration configuration, T
         var windowCutoff = now.AddHours(-1);
         // One row per account and purpose makes issuance durable across processes.
         // The conflict condition is re-evaluated under the row lock.
-        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var changed = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "AccountChallenges"
                 ("UserId", "Purpose", "CodeHash", "ExpiresAtUtc", "LastIssuedAtUtc", "WindowStartedAtUtc", "IssuedCount", "Attempts")
             VALUES ({user.Id}, {(int)purpose}, {hash}, {now.AddMinutes(ExpirationMinutes)}, {now}, {now}, 1, 0)
